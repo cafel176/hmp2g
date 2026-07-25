@@ -1,3 +1,7 @@
+# ============================================================
+# 模块: ppo.py
+# 用途: PPO 训练器，包含轨迹采样和双裁剪 PPO 损失计算。
+# ============================================================
 import torch, math  # v
 import torch.nn as nn
 import torch.nn.functional as F
@@ -105,6 +109,9 @@ def est_check(x, y):
     return
 
 class PPO():
+    """
+    PPO 训练器。
+    """
     def __init__(self, policy_and_critic, ppo_config, mcv=None):
         self.policy_and_critic = policy_and_critic
         self.clip_param = ppo_config.clip_param
@@ -167,6 +174,9 @@ class PPO():
     #         torch.cuda.empty_cache()
 
     def train_on_traj(self, traj_pool, task):
+        """
+        PPO 轨迹训练入口。
+        """
         ratio = 1.0
         while True:
             try:
@@ -235,6 +245,9 @@ class PPO():
 
 
     def establish_pytorch_graph(self, flag, sample, n):
+        """
+        构建 PyTorch 计算图并计算损失。
+        """
         obs = _2tensor(sample['obs'])
         advantage = _2tensor(sample['advantage'])
         action = _2tensor(sample['action'])

@@ -1,3 +1,9 @@
+"""
+off_policy_algorithm.py - Off-Policy 算法基类
+
+定义 Off-Policy 强化学习算法的抽象基类。
+"""
+
 import io
 import pathlib
 import time

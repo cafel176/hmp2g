@@ -1,3 +1,8 @@
+"""
+PPO 训练模块（conc 版本）
+定义 TrajPoolSampler（轨迹采样器）和 PPO（PPO 训练器），
+实现 PPO 算法的核心训练逻辑，支持 Actor-Critic 分离优化。
+"""
 import torch, math  # v
 import torch.nn as nn
 import torch.nn.functional as F
@@ -12,6 +17,11 @@ from config import GlobalConfig as cfg
 from UTIL.gpu_share import GpuShareUnit
 
 class TrajPoolSampler():
+    """轨迹池采样器（conc 版本）
+    
+    将轨迹池中的数据拼接成大数据集，提供小批量采样功能。
+    支持键名重映射和嵌套键处理。
+    """
     def __init__(self, n_div, traj_pool, flag):
         self.n_pieces_batch_division = n_div
         self.num_batch = None
@@ -105,6 +115,19 @@ def est_check(x, y):
     return
 
 class PPO():
+    """PPO 训练器（conc 版本）
+    
+    实现近端策略优化（PPO）算法。
+    支持 Actor-Critic 分离优化（AT_ 和 CT_ 前缀参数）。
+    包含 GPU OOM 自动切分、混合精度训练等功能。
+    
+    关键属性:
+        policy_and_critic (Net): 策略和价值网络
+        at_optimizer (optim.Adam): Actor 优化器
+        ct_optimizer (optim.Adam): Critic 优化器
+        clip_param (float): PPO 裁剪参数
+        ppo_epoch (int): PPO 更新轮数
+    """
     def __init__(self, policy_and_critic, ppo_config, mcv=None):
         self.policy_and_critic = policy_and_critic
         self.clip_param = ppo_config.clip_param

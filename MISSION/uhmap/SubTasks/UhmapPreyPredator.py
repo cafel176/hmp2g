@@ -1,3 +1,7 @@
+"""
+模块：UhmapPreyPredator 子任务
+捕食者-猎物场景，捕食者追捕猎物。
+"""
 import json, copy, re, os, inspect, os
 import numpy as np
 from UTIL.tensor_ops import my_view, repeat_at

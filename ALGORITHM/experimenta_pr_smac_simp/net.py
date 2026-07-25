@@ -1,3 +1,7 @@
+# ============================================================
+# 模块: net.py
+# 用途: 策略网络（conc 版），使用 Concentration 模块。
+# ============================================================
 import math
 import torch,time,random
 import torch.nn as nn
@@ -22,6 +26,9 @@ from UTIL.tensor_ops import repeat_at, one_hot_with_nan, gather_righthand, pt_in
     network initialize
 """
 class Net(Logit2Act, nn.Module):
+    """
+    策略网络（conc 版）。
+    """
     def __init__(self,
                 rawob_dim,
                 state_dim,

@@ -1,3 +1,7 @@
+# ============================================================
+# 模块: stage_planner_compat_oldpr.py
+# 用途: 阶段规划器（旧版 PR 兼容版）。
+# ============================================================
 import math
 import numpy as np
 from .foundation import AlgorithmConfig

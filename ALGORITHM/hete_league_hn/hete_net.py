@@ -1,3 +1,10 @@
+"""
+hete_net.py - 异构策略网络核心模块（hete_league_hn 版本）
+
+实现了异构智能体的策略网络架构。
+hete_league_hn 变体：使用 HyperNet 处理异构特征的版本。
+"""
+
 import torch, math, copy
 import numpy as np
 import torch.nn as nn

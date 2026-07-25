@@ -1,9 +1,8 @@
 """
-    CASIA, fuqingxu
-    live vector normalization using pytorch, 
-    therefore the parameter of normalization (mean and var) 
-    can be save together with network parameters
-    light up exclude_one_hot=True to prevent onehot component being normalized
+动态归一化模块
+提供 DynamicNorm（动态归一化）和 DynamicNormFix（固定方差动态归一化）两种在线归一化方法。
+使用 PyTorch 实现，归一化的均值和方差可与网络参数一同保存。
+exclude_one_hot=True 可防止 onehot 分量被归一化。
 """
 import torch
 import torch.nn as nn
@@ -14,8 +13,31 @@ from UTIL.tensor_ops import my_view
 from UTIL.tensor_ops import Args2tensor_Return2numpy
 
 class DynamicNorm(nn.Module):
+    """动态归一化（在线估计均值和方差）
+    
+    在训练过程中在线估计每个维度的均值和方差，
+    并使用这些统计量对输入进行归一化。
+    支持排除 onehot 编码维度和 NaN 值。
+    
+    关键属性:
+        mean (nn.Parameter): 估计的均值
+        var (nn.Parameter): 估计的方差
+        n_sample (nn.Parameter): 已处理的样本数
+        exclude_one_hot (bool): 是否排除 onehot 分量
+        one_hot_filter (nn.Parameter): onehot 分量过滤器
+        sample_limit (int): 采样上限，超过后停止更新统计量
+    """
     # ! warning! this module will mess with multi-gpu setting!!
     def __init__(self, input_size, only_for_last_dim, exclude_one_hot=True, exclude_nan=False, sample_limit=None):
+        """初始化动态归一化模块
+        
+        参数:
+            input_size (int): 输入特征维度
+            only_for_last_dim (bool): 是否仅对最后一维归一化
+            exclude_one_hot (bool): 是否排除 onehot 编码维度
+            exclude_nan (bool): 是否排除 NaN 值
+            sample_limit (int): 采样上限，超过后停止更新统计量
+        """
         super().__init__()
         assert only_for_last_dim
         self.exclude_one_hot = exclude_one_hot
@@ -30,6 +52,18 @@ class DynamicNorm(nn.Module):
         self.sample_limit = sample_limit
 
     def forward(self, x, get_mu_var=False):
+        """动态归一化前向传播
+        
+        在训练模式下在线更新均值和方差估计，然后对输入进行归一化。
+        使用 Welford 在线算法更新均值和方差。
+        
+        参数:
+            x: 输入张量
+            get_mu_var: 是否返回均值和方差（而非归一化结果）
+            
+        返回:
+            归一化后的张量，或 (mean, var) 元组
+        """
         if (self.sample_limit is not None) and (self.n_sample > self.sample_limit):
             x = torch.clip_((x - self.mean) / torch.sqrt_(self.var + 1e-8), -10, 10)
             return x
@@ -76,8 +110,29 @@ class DynamicNorm(nn.Module):
 
 
 class DynamicNormFix(nn.Module):
+    """固定方差动态归一化
+    
+    在 DynamicNorm 的基础上增加了方差修正机制。
+    通过跟踪历史最大值和最小值，调整方差以确保归一化后的值
+    落在 [-T2, T2] 范围内，防止由于分布偏移导致的异常值。
+    
+    关键属性:
+        var_fix (nn.Parameter): 修正后的方差
+        min (nn.Parameter): 历史最小值
+        max (nn.Parameter): 历史最大值
+        T1 (int): 第一阈值（标准差倍数）
+        T2 (int): 第二阈值（标准差倍数），归一化后的值不超过此范围
+    """
     # ! warning! this module will mess with multi-gpu setting!!
     def __init__(self, input_size, only_for_last_dim, exclude_one_hot=True, exclude_nan=False):
+        """初始化固定方差动态归一化模块
+        
+        参数:
+            input_size (int): 输入特征维度
+            only_for_last_dim (bool): 是否仅对最后一维归一化
+            exclude_one_hot (bool): 是否排除 onehot 编码维度
+            exclude_nan (bool): 是否排除 NaN 值
+        """
         super().__init__()
         assert only_for_last_dim
         self.exclude_one_hot = exclude_one_hot
@@ -104,9 +159,34 @@ class DynamicNormFix(nn.Module):
     # 兼容np
     @Args2tensor_Return2numpy
     def np_forward(self, x, freeze=False, get_mu_var=False):
+        """NumPy 兼容的前向传播接口
+        
+        将 NumPy 数组转换为张量后调用 forward 方法。
+        
+        参数:
+            x: 输入数据（NumPy 数组或张量）
+            freeze: 是否冻结统计量更新
+            get_mu_var: 是否返回均值和方差
+            
+        返回:
+            归一化后的 NumPy 数组，或 (mean, var) 元组
+        """
         return self.forward(x, freeze, get_mu_var)
     
     def forward(self, x, freeze=False, get_mu_var=False):
+        """固定方差动态归一化前向传播
+        
+        除了在线更新均值和方差外，还跟踪历史最小/最大值，
+        并据此修正方差以防止归一化后的值超出预期范围。
+        
+        参数:
+            x: 输入张量
+            freeze: 是否冻结统计量更新
+            get_mu_var: 是否返回均值和修正后的方差
+            
+        返回:
+            归一化后的张量，或 (mean, var_fix) 元组
+        """
         assert self.input_size == x.shape[-1], ('self.input_size',self.input_size,'x.shape[-1]',x.shape[-1])
         _2dx = x.detach().reshape(-1, self.input_size)
         if self.exclude_nan: _2dx = _2dx[~torch.isnan(_2dx).any(axis=-1)]

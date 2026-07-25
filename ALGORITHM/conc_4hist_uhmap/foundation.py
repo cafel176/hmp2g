@@ -1,3 +1,9 @@
+# ============================================================
+# 模块: foundation.py
+# 用途: 强化学习算法基础框架（uhmap 版），包含算法配置类
+#       AlgorithmConfig 和 ReinforceAlgorithmFoundation
+#       （训练主循环、模型保存等）。
+# ============================================================
 import os, time, torch
 import numpy as np
 from UTIL.colorful import *
@@ -125,7 +131,15 @@ class ReinforceAlgorithmFoundation(object):
             self.batch_traj_manager.train_and_clear_traj_pool() # time to start a training routine
 
     def action_making(self, StateRecall, test_mode):
-        assert StateRecall['obs'] is not None, ('Make sure obs is ok')
+        """
+        根据观测生成动作。
+        
+        参数:
+            StateRecall: 状态记忆字典
+            test_mode: 测试模式
+        返回:
+            action, StateRecall
+        """        assert StateRecall['obs'] is not None, ('Make sure obs is ok')
 
         obs, threads_active_flag = StateRecall['obs'], StateRecall['threads_active_flag']
         assert len(obs) == sum(threads_active_flag), ('Make sure the right batch of obs!')
@@ -222,7 +236,7 @@ class ReinforceAlgorithmFoundation(object):
         self._unfi_frag_ = None
 
     def mask_paused_env(self, frag):
-        running = ~frag['_SKIP_']
+        """移除已暂停环境的轨迹数据。"""        running = ~frag['_SKIP_']
         if running.all():
             return frag
         for key in frag:

@@ -1,3 +1,7 @@
+"""
+模块：UhmapAdversial 子任务配置（UhmapAdversialConf）
+定义对抗场景的智能体列表、类型和初始化函数。
+"""
 
 class SubTaskConfig():
     agent_list = [

@@ -1,3 +1,8 @@
+# ============================================================
+# 模块: net_single_conc.py
+# 用途: 单通道 Concentration 策略网络，不区分当前和历史实体，
+#       使用单个 Concentration 模块处理所有实体信息。
+# ============================================================
 import math
 import torch,time,random
 import torch.nn as nn

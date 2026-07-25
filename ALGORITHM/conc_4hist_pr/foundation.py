@@ -1,3 +1,10 @@
+# ============================================================
+# 模块: foundation.py
+# 用途: 强化学习算法基础框架，定义算法配置和训练流程。
+#       包含 AlgorithmConfig（可被 JSON 配置文件覆盖）和
+#       ReinforceAlgorithmFoundation（训练主循环、模型保存、
+#       轨迹管理等核心功能）。该版本增加了个性强化 (PR) 机制。
+# ============================================================
 import os, time, torch, traceback
 import numpy as np
 from UTIL.colorful import *
@@ -5,11 +12,12 @@ from config import GlobalConfig
 from UTIL.tensor_ops import repeat_at
 from ALGORITHM.common.rl_alg_base import RLAlgorithmBase
 class AlgorithmConfig:  
-    '''
-        AlgorithmConfig: This config class will be 'injected' with new settings from json.
-        (E.g., override configs with ```python main.py --cfg example.jsonc```)
-        (please see UTIL.config_args to find out how this advanced trick works out.)
-    '''
+    """
+    AlgorithmConfig: 算法配置类，可通过 JSON 配置文件动态注入新设置。
+    （例如：通过 ```python main.py --cfg example.jsonc``` 覆盖配置）
+    （详见 UTIL.config_args 了解此高级机制的实现方式）
+    扩展了 PR（个性强化）相关配置参数。
+    """
     # configuration, open to jsonc modification
     gamma = 0.99
     tau = 0.95
@@ -68,6 +76,19 @@ class AlgorithmConfig:
     PR_ACTIVATE = False # please always init to False
 
 class ReinforceAlgorithmFoundation(RLAlgorithmBase):
+    """
+    强化学习算法基础框架类（PR 版本）。
+    管理策略网络、训练器、轨迹管理器，以及与环境的交互流程。
+    扩展了个性强化 (PR) 的激活和管理功能。
+    
+    关键属性:
+        n_agent: 智能体数量
+        n_thread: 并行环境线程数
+        policy: 策略网络 (Net)
+        trainer: PPO 训练器
+        traj_manager: 轨迹管理器
+        shell_env: 环境交互封装
+    """
     def __init__(self, n_agent, n_thread, space, mcv=None, team=None):
         from .shell_env import ShellEnvWrapper, ActionConvertLegacy
         from .net import Net
@@ -150,6 +171,7 @@ class ReinforceAlgorithmFoundation(RLAlgorithmBase):
 
 
     def activate_pr(self):
+        """激活个性强化 (PR) 模式，仅训练划分树和 Critic 网络。"""
         AlgorithmConfig.PR_ACTIVATE = True
         AlgorithmConfig.only_train_div_tree_and_ct = True
         self.trainer.fn_only_train_div_tree_and_ct()
@@ -212,9 +234,10 @@ class ReinforceAlgorithmFoundation(RLAlgorithmBase):
 
 
     def _update_yita(self):
-        '''
-            increase yita by @yita_inc_per_update per function call
-        '''
+        """
+        更新 yita 参数。
+        每次调用增加 yita_inc_per_update，逐渐提升探索率。
+        """
         AlgorithmConfig.yita += AlgorithmConfig.yita_inc_per_update
         if AlgorithmConfig.yita > AlgorithmConfig.yita_max:
             AlgorithmConfig.yita = AlgorithmConfig.yita_max
@@ -316,6 +339,7 @@ class ReinforceAlgorithmFoundation(RLAlgorithmBase):
 
 
     def _create_config_fly(self):
+        """创建运行时配置文件（cmd_io.txt）用于动态配置。"""
         logdir = GlobalConfig.logdir
         self.input_file_dir = '%s/cmd_io.txt' % logdir
         if not os.path.exists(self.input_file_dir):

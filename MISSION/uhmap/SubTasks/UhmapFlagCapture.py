@@ -1,3 +1,7 @@
+"""
+模块：UhmapFlagCapture 子任务
+夺旗场景，两队争夺旗帜并带回己方基地。
+"""
 import json, copy, re, inspect, os
 import numpy as np
 from UTIL.tensor_ops import my_view, repeat_at

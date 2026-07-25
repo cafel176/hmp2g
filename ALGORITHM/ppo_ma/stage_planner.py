@@ -1,4 +1,10 @@
 import math
+"""
+stage_planner.py - 策略共振阶段规划器（ppo_ma 版本）
+
+ppo_ma 算法的阶段规划器。
+"""
+
 from .foundation import AlgorithmConfig
 from UTIL.colorful import *
 

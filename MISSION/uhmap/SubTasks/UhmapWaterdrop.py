@@ -1,3 +1,7 @@
+"""
+模块：UhmapWaterdrop 子任务
+水滴场景，舰船编队执行水滴投放任务。
+"""
 import json, copy, re, os, inspect, os
 import numpy as np
 from UTIL.tensor_ops import my_view, repeat_at

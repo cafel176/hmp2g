@@ -1,3 +1,9 @@
+"""
+ppo.py - PPO 算法实现（SB3 兼容版）
+
+Proximal Policy Optimization (PPO) 算法。
+"""
+
 import warnings
 from typing import Any, Dict, Optional, Type, Union
 

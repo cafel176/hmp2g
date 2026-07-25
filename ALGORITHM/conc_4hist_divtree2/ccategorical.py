@@ -1,3 +1,7 @@
+"""
+条件类别分布模块（conc_4hist_divtree2 版本）
+定义 CCategorical 类，实现带条件的类别分布采样。
+"""
 from torch.distributions.categorical import Categorical
 import torch
 from .foundation import AlgorithmConfig

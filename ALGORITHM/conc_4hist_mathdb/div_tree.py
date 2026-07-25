@@ -1,3 +1,9 @@
+# ============================================================
+# 模块: div_tree.py
+# 用途: 实现划分树 (Division Tree) 网络结构，用于智能体策略分化。
+#       通过动态调整划分层级来控制智能体间的参数共享程度，
+#       实现从"全共享"到"全独立"的渐进式策略分化。
+# ============================================================
 import torch
 import torch.nn as nn
 import numpy as np
@@ -7,6 +13,18 @@ from UTIL.tensor_ops import add_onehot_id_at_last_dim, repeat_at, _2tensor, gath
 
     
 class DivTree(nn.Module): # merge by MLP version
+    """
+    划分树 (Division Tree) 网络模块。
+    通过树状结构组织多个子网络，每个智能体根据当前划分层级分配到特定子网络。
+    随着训练推进，智能体逐渐从共享网络过渡到独立网络。
+    
+    关键属性:
+        n_agent: 智能体数量
+        div_tree: 划分树索引矩阵，形状为 (max_level, n_agent)
+        max_level: 最大划分层级
+        current_level: 当前使用的划分层级
+        nets: ModuleList，包含 n_agent 个子网络
+    """
     def __init__(self, input_dim, h_dim, n_action):
         super().__init__()
 
@@ -34,20 +52,32 @@ class DivTree(nn.Module): # merge by MLP version
         ])
 
     def set_to_init_level(self):
+        """
+        将划分树设置为初始层级。
+        从当前层级逐步调整到配置指定的初始层级。
+        """
         if self.init_level!=self.current_level:
             for i in range(self.current_level, self.init_level):
                 self.change_div_tree_level(i+1)
 
-
-
     def handle_update(self, update_cnt):
+        """
+        根据更新次数处理层级变化（当前实现为空操作）。
+        可扩展为随训练进度自动调整层级。
+        
+        参数:
+            update_cnt: 当前训练更新次数
+        """
         pass 
-        # expected_level = min(self.max_level, update_cnt // 100)
-        # if expected_level == self.current_level: return
-        # self.change_div_tree_level(expected_level, auto_transfer=True)
-        # print('[div_tree]: update_cnt:%d', update_cnt)
 
     def change_div_tree_level(self, level, auto_transfer=True):
+        """
+        改变划分树的层级，并可选地迁移网络参数。
+        
+        参数:
+            level: 目标层级
+            auto_transfer: 是否自动迁移网络参数
+        """
         print('performing div tree level change (%d -> %d/%d) \n'%(self.current_level, level, self.max_level-1))
         self.current_level = level
         assert len(self.div_tree) > self.current_level, ('Reach max level already!')
@@ -67,7 +97,18 @@ class DivTree(nn.Module): # merge by MLP version
             print('transfering model parameters from %d-th net to %d-th net'%(from_which_net, to_which_net))
         return 
 
-    def forward(self, x_in, req_confact_info):  # x0: shape = (?,...,?, n_agent, core_dim)
+    def forward(self, x_in, req_confact_info):
+        """
+        前向传播：对每个智能体使用其对应的子网络计算输出。
+        可选地执行 shuffle 前向传播以获取对抗性信息用于正则化。
+        
+        参数:
+            x_in: 输入张量，形状为 (..., n_agent, core_dim)
+            req_confact_info: 是否需要计算对抗性信息
+        返回:
+            x2: 网络输出，形状为 (..., n_agent, n_action)
+            confact_info: 对抗性信息字典，包含原始输出、乱序输出和置换索引
+        """  # x0: shape = (?,...,?, n_agent, core_dim)
         x0 = add_onehot_id_at_last_dim(x_in)
         # x1 = self.shared_net(x0)
         res = []
@@ -99,6 +140,14 @@ class DivTree(nn.Module): # merge by MLP version
         return x2, confact_info
 
     def get_blood_distance(self):
+        """
+        计算当前层级下智能体间的"血缘距离"矩阵。
+        血缘距离定义为两个智能体在划分树中首次分叉的层级差，
+        用于加权 KL 散度计算，促进策略多样性。
+        
+        返回:
+            形状为 (n_agent, n_agent) 的血缘距离矩阵
+        """
         current_level = self.current_level
 
         # not first run, read buffer
@@ -134,6 +183,14 @@ class DivTree(nn.Module): # merge by MLP version
             assert False
 
     def get_weighted_kld(self, kld_matrix):
+        """
+        计算加权 KL 散度，以血缘距离作为权重。
+        
+        参数:
+            kld_matrix: 原始 KL 散度矩阵，形状为 (n_agent, n_agent)
+        返回:
+            加权后的平均 KL 散度
+        """
         blood_distance = self.get_blood_distance()
         return (kld_matrix*blood_distance).mean()
     # def forward_try_parallel(self, x0):  # x0: shape = (?,...,?, n_agent, core_dim)
@@ -169,6 +226,16 @@ class DivTree(nn.Module): # merge by MLP version
 
 
 def _2div(arr):
+    """
+    将数组中的连续相同值段二分划分。
+    对每个长度 >1 的连续段，将后半部分标记为新的索引值。
+    用于构建划分树的层级结构。
+    
+    参数:
+        arr: 输入索引数组
+    返回:
+        二分后的新索引数组
+    """
     arr_res = arr.copy()
     arr_pieces = []
     pa = 0
@@ -199,6 +266,16 @@ def _2div(arr):
     return arr_res
 
 def get_division_tree(n_agents):
+    """
+    生成智能体的划分树索引矩阵。
+    通过随机打乱和逐层二分，构建从全共享到全独立的层级结构。
+    
+    参数:
+        n_agents: 智能体数量
+    返回:
+        levels: 形状为 (max_level+1, n_agents) 的整数矩阵，
+                每行对应一个划分层级，每列对应一个智能体的子网络索引
+    """
     agent2divitreeindex = np.arange(n_agents)
     np.random.shuffle(agent2divitreeindex)
     max_div = np.ceil(np.log2(n_agents)).astype(int)

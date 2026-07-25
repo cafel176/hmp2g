@@ -1,3 +1,7 @@
+"""
+模块：UhmapFormation 子任务配置
+定义编队场景的智能体列表和初始化函数。
+"""
 from UTIL.config_args import ChainVar, ChainVarSimple
 
 class SubTaskConfig():

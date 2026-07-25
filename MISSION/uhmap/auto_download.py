@@ -1,3 +1,8 @@
+"""
+模块：UE 客户端自动下载（auto_download）
+从 OneDrive 共享链接下载 UHMap 仿真器可执行文件。
+支持 Windows 和 Linux 平台。
+"""
 import os, commentjson, shutil, subprocess, tqdm, shutil, distutils
 from onedrivedownloader import download
 
@@ -5,6 +10,7 @@ try: os.makedirs('./TEMP')
 except: pass
 
 def download_from_shared_server(key = 'cat'):
+    """从共享服务器下载指定版本的 UHMap 构建包。"""
     # download uhmap file manifest | 下载manifest目录文件
     print('download uhmap file manifest | 下载manifest目录文件')
     manifest_url = "https://ageasga-my.sharepoint.com/:u:/g/personal/fuqingxu_yiteam_tech/EVmCQMSUWV5MgREWaxiz_GoBalBRV3DWBU3ToSJ5OTQaLQ?e=I8yjl9"
@@ -16,7 +22,7 @@ def download_from_shared_server(key = 'cat'):
 
     with open("./TEMP/uhmap_manifest.jsonc", "r") as f:
         manifest = commentjson.load(f)
-    if key not in key: 
+    if key not in key:
         print('The version you are looking for does not exists!')
     uhmap_url = manifest[key]
     print('download main files | 下载预定文件')
@@ -27,6 +33,7 @@ def download_from_shared_server(key = 'cat'):
     return file
 
 def download_client_binary_on_platform(desired_path, desired_version, is_render_client, platform):
+    """按平台下载 UHMap 客户端二进制文件。"""
     key = f"Uhmap_{platform}_Build_Version{desired_version}"
     print('downloading', key)
     download_from_shared_server(key = key)
@@ -39,9 +46,9 @@ def download_client_binary_on_platform(desired_path, desired_version, is_render_
 
 
 def download_client_binary(desired_path, desired_version, is_render_client):
+    """下载 UHMap 客户端二进制文件（自动检测平台）。"""
     import platform
     plat = "Windows"
     if platform.system()=="Linux": plat = "Linux"
     download_client_binary_on_platform(desired_path, desired_version, is_render_client, platform=plat)
     return
-

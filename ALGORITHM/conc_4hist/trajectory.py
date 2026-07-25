@@ -1,3 +1,7 @@
+"""
+轨迹管理模块（conc_4hist 版本）
+定义轨迹类和轨迹管理器，实现 GAE 回报计算。
+"""
 # cython: language_level=3
 from config import GlobalConfig
 import numpy as np

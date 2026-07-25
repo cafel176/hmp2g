@@ -1,45 +1,29 @@
+"""
+模块：StarCraft II 环境包装器（sc2_env_wrapper）
+封装 SMAC 的 StarCraft2Env，提供配置类 ScenarioConfig 和兼容包装器 Env_Compat_Wrapper。
+支持地图选择、难度设置、观测/状态/可用动作接口的统一化。
+"""
 import os,sys
 import numpy as np
 from smac.env.starcraft2.maps import smac_maps
 from UTIL.config_args import ChainVar
 map_param_registry = smac_maps.get_smac_map_registry()
 
-# sc2map_info = {
-#     "3m":               {"n_agents":3    ,  "n_hostiles":   3    , "ep_limit":  60   },
-#     "8m":               {"n_agents":8    ,  "n_hostiles":   8    , "ep_limit":  120  },
-#     "25m":              {"n_agents":25   ,  "n_hostiles":   25   , "ep_limit":  150  },
-#     "5m_vs_6m":         {"n_agents":5    ,  "n_hostiles":   6    , "ep_limit":  70   },
-#     "8m_vs_9m":         {"n_agents":8    ,  "n_hostiles":   9    , "ep_limit":  120  },
-#     "10m_vs_11m":       {"n_agents":10   ,  "n_hostiles":   11   , "ep_limit":  150  },
-#     "27m_vs_30m":       {"n_agents":27   ,  "n_hostiles":   30   , "ep_limit":  180  },
-#     "MMM":              {"n_agents":10   ,  "n_hostiles":   10   , "ep_limit":  150  },
-#     "MMM2":             {"n_agents":10   ,  "n_hostiles":   12   , "ep_limit":  180  },
-#     "2s3z":             {"n_agents":5    ,  "n_hostiles":   5    , "ep_limit":  120  },
-#     "3s5z":             {"n_agents":8    ,  "n_hostiles":   8    , "ep_limit":  150  },
-#     "3s5z_vs_3s6z":     {"n_agents":8    ,  "n_hostiles":   9    , "ep_limit":  170  },
-#     "3s_vs_3z":         {"n_agents":3    ,  "n_hostiles":   3    , "ep_limit":  150  },
-#     "3s_vs_4z":         {"n_agents":3    ,  "n_hostiles":   4    , "ep_limit":  200  },
-#     "3s_vs_5z":         {"n_agents":3    ,  "n_hostiles":   5    , "ep_limit":  250  },
-#     "1c3s5z":           {"n_agents":9    ,  "n_hostiles":   9    , "ep_limit":  180  },
-#     "2m_vs_1z":         {"n_agents":2    ,  "n_hostiles":   1    , "ep_limit":  150  },
-#     "corridor":         {"n_agents":6    ,  "n_hostiles":   24   , "ep_limit":  400  },
-#     "6h_vs_8z":         {"n_agents":6    ,  "n_hostiles":   8    , "ep_limit":  150  },
-#     "2s_vs_1sc":        {"n_agents":2    ,  "n_hostiles":   1    , "ep_limit":  300  },
-#     "so_many_baneling": {"n_agents":7    ,  "n_hostiles":   32   , "ep_limit":  100  },
-#     "bane_vs_bane":     {"n_agents":24   ,  "n_hostiles":   24   , "ep_limit":  200  },
-#     "2c_vs_64zg":       {"n_agents":2    ,  "n_hostiles":   64   , "ep_limit":  400  },
-# }
 
+class ScenarioConfig(object):
+    """StarCraft II 场景配置类。
 
+    配置项可通过 JSONC 文件注入覆盖。
+    自动根据选中的地图（map_）加载对应的智能体数量、敌方数量、步数限制等参数。
+    支持 ChainVar 链式变量，切换地图时自动更新相关参数。
 
-
-class ScenarioConfig(object):  
-    '''
-        ScenarioConfig: This config class will be 'injected' with new settings from JSONC.
-        (E.g., override configs with ```python main.py --cfg example.jsonc```)
-        (As the name indicated, ChainVars will change WITH vars it 'chained_with' during config injection)
-        (please see UTIL.config_args to find out how this advanced trick works out.)
-    '''
+    主要配置：
+    - sc_version: SC2 版本号
+    - map_: 地图名称
+    - difficulty: 难度等级
+    - episode_limit: 回合步数限制
+    - n_actions: 动作数量（基础 6 + 敌方数量）
+    """
     sc_version = '2.4.10'
     map_ = 'corridor'
     step_mul = 8
@@ -50,40 +34,40 @@ class ScenarioConfig(object):
     # automatic select episode length limit
     episode_limit = map_param_registry[map_]['limit'] # sc2map_info[map_]["ep_limit"]
     episode_limit_cv = ChainVar(
-        lambda map_: map_param_registry[map_]['limit'], 
+        lambda map_: map_param_registry[map_]['limit'],
         chained_with=['map_']
     )
 
     num_entity = "not avail ?"
     uid_dictionary = "not avail ?"
-    N_TEAM = 1  
+    N_TEAM = 1
     SINGLE_TEAM_N_AGENT = map_param_registry[map_]['n_agents']
     SINGLE_TEAM_N_AGENT_cv = ChainVar(
-        lambda map_:map_param_registry[map_]['n_agents'], 
+        lambda map_:map_param_registry[map_]['n_agents'],
         chained_with=['map_']
     )
 
-    N_AGENT_EACH_TEAM = [map_param_registry[map_]['n_agents'],] 
+    N_AGENT_EACH_TEAM = [map_param_registry[map_]['n_agents'],]
     N_AGENT_EACH_TEAM_cv = ChainVar(
-        lambda map_:[map_param_registry[map_]['n_agents'],], 
+        lambda map_:[map_param_registry[map_]['n_agents'],],
         chained_with=['map_']
     )
 
     AGENT_ID_EACH_TEAM = [range(0,map_param_registry[map_]['n_agents']),]
     AGENT_ID_EACH_TEAM_cv = ChainVar(
-        lambda map_:[range(0,map_param_registry[map_]['n_agents']),], 
+        lambda map_:[range(0,map_param_registry[map_]['n_agents']),],
         chained_with=['map_']
     )
 
-    TEAM_NAMES = [  
+    TEAM_NAMES = [
                     'ALGORITHM.Starcraft.star_foundation->StarFoundation',
-                ] 
+                ]
     ActAsUnity = False
 
     reward_vec = False
-    RewardAsUnity = True if not reward_vec else False   
+    RewardAsUnity = True if not reward_vec else False
     RewardAsUnity_cv = ChainVar(
-        lambda reward_vec: (not reward_vec), 
+        lambda reward_vec: (not reward_vec),
         chained_with=['reward_vec']
     )
 
@@ -94,13 +78,13 @@ class ScenarioConfig(object):
 
     MaxEpisodeStep = map_param_registry[map_]['limit']
     MaxEpisodeStep_cv = ChainVar(
-        lambda map_: map_param_registry[map_]['limit'], 
+        lambda map_: map_param_registry[map_]['limit'],
         chained_with=['map_']
     )
 
     n_actions = 6 + map_param_registry[map_]['n_enemies']
     n_actions_cv = ChainVar(
-        lambda map_:6 + map_param_registry[map_]['n_enemies'], 
+        lambda map_:6 + map_param_registry[map_]['n_enemies'],
         chained_with=['map_']
     )
     obs_vec_length = -1
@@ -114,14 +98,16 @@ class ScenarioConfig(object):
     reward_sparse=False
     render = False
 
-    
+
 
 def make_sc2_env(env_id, rank):
+    """创建 SC2 环境的工厂函数。"""
     return Env_Compat_Wrapper(rank)
 
 
 
 class HiddenPrints:
+    """上下文管理器，用于临时隐藏标准输出（屏蔽 SMAC 的内部打印）。"""
     def __enter__(self):
         self._original_stdout = sys.stdout
         sys.stdout = open(os.devnull, 'w')
@@ -135,10 +121,15 @@ class HiddenPrints:
 
 # 一层套一层。。。这层是为了参数对齐
 class Env_Compat_Wrapper():
+    """SMAC StarCraft2Env 的兼容包装器。
+
+    将 SMAC 环境适配为框架的标准接口（step/reset 格式对齐）。
+    内部处理：打印隐藏、观测/状态/可用动作的提取、奖励格式转换。
+    """
     def __init__(self, rank):
         from smac.env import StarCraft2Env
         # To solve StarCraft2Env.__init__() got an unexpected keyword argument 'sc_version'
-        #       replace file : /home/hmp/.local/lib/python?/site-packages/smac/env/starcraft2/starcraft2.py 
+        #       replace file : /home/hmp/.local/lib/python?/site-packages/smac/env/starcraft2/starcraft2.py
         #       with file    : ./DOCS/sc2checkversion
         self.env = StarCraft2Env(
                             sc_version=ScenarioConfig.sc_version,
@@ -154,7 +145,7 @@ class Env_Compat_Wrapper():
                             replay_dir=ScenarioConfig.replay_dir)
 
         env_info = self.env.get_env_info()
-        self.observation_space = {'state_shape': env_info["state_shape"], 
+        self.observation_space = {'state_shape': env_info["state_shape"],
                                   'obs_shape':   env_info["obs_shape"]}
 
         self.action_space =  {'n_actions': env_info["n_actions"],
@@ -168,6 +159,17 @@ class Env_Compat_Wrapper():
         pass
 
     def step(self, act):
+        """执行一步 SC2 环境交互。
+
+        Args:
+            act: 动作数组
+
+        Returns:
+            ob: 观测数组
+            reward: 奖励值
+            done: 是否终止
+            info: 包含 state 和 avail-act 的字典
+        """
         with HiddenPrints():
             reward, terminated, info = self.env.step(act)
             if ScenarioConfig.RewardAsUnity: reward = [reward]
@@ -179,6 +181,7 @@ class Env_Compat_Wrapper():
             return (ob, reward, done, info)
 
     def reset(self):
+        """重置 SC2 环境。"""
         with HiddenPrints():
             self.env.reset()
             ob = np.array(self.env.get_obs())
@@ -190,4 +193,3 @@ class Env_Compat_Wrapper():
 
     def render(self):
         return
-

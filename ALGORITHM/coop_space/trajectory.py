@@ -1,4 +1,8 @@
 # cython: language_level=3
+# ============================================================
+# 模块: trajectory.py
+# 用途: 轨迹管理模块，定义轨迹数据结构和 GAE 回报计算。
+# ============================================================
 import numpy as np
 import copy
 from UTIL.colorful import *
@@ -9,7 +13,9 @@ def _flatten_helper(T, N, _tensor):
     轨迹
 '''
 class trajectory():
-
+    """
+    单条轨迹数据结构。
+    """
     def __init__(self, traj_limit, env_id):
         from .reinforce_foundation import CoopAlgConfig
         self.h_reward_on_R = CoopAlgConfig.h_reward_on_R
@@ -228,7 +234,9 @@ class TrajPoolManager(object):
     轨迹池管理
 '''
 class BatchTrajManager():
-
+    """
+    批量轨迹管理器。
+    """
     def __init__(self, n_env, traj_limit, trainer_hook):
         from .reinforce_foundation import CoopAlgConfig
         self.trainer_hook = trainer_hook

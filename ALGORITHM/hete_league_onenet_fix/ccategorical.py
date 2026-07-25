@@ -1,3 +1,10 @@
+"""
+ccategorical.py - 自定义分类分布采样模块（hete_league_onenet_fix 版本）
+
+该模块实现了增强的分类分布采样策略，支持策略共振(policy resonance)机制。
+hete_league_onenet_fix 变体：onenet 的修复版本。
+"""
+
 from torch.distributions.categorical import Categorical
 import torch
 from .foundation import AlgorithmConfig

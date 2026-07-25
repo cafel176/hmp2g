@@ -1,3 +1,9 @@
+"""
+uhmap_island.py - UHMap 岛屿模式脚本 AI
+
+实现 UHMap 岛屿争夺模式的脚本 AI 策略。
+"""
+
 from cmath import isinf, pi
 from turtle import done
 import numpy as np

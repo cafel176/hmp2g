@@ -1,3 +1,7 @@
+# ============================================================
+# 模块: shell_env.py
+# 用途: 环境交互封装层（MT 版），处理观测预处理和历史实体缓冲。
+# ============================================================
 import numpy as np
 from UTIL.colorful import *
 from UTIL.tensor_ops import my_view, __hash__
@@ -5,6 +9,9 @@ from UTIL.tensor_ops import my_view, __hash__
 
 
 class ShellEnvWrapper(object):
+    """
+    环境交互封装层（MT 版）。
+    """
     def __init__(self, n_agent, n_thread, space, mcv, rl_functional, 
                                           alg_config, ScenarioConfig):
         self.n_agent = n_agent

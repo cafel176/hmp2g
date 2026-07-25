@@ -1,3 +1,9 @@
+"""
+vec_check_nan.py - NaN 检查向量化环境包装器
+
+检测环境返回结果中的 NaN 值。
+"""
+
 import warnings
 
 import numpy as np

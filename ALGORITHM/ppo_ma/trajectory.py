@@ -1,3 +1,9 @@
+"""
+trajectory.py - 轨迹管理与 GAE 计算（ppo_ma 版本）
+
+ppo_ma 算法的轨迹管理框架。
+"""
+
 # cython: language_level=3
 from config import GlobalConfig
 import numpy as np

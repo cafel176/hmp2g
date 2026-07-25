@@ -1,3 +1,9 @@
+"""
+on_policy_algorithm.py - On-Policy 算法基类
+
+定义 On-Policy 强化学习算法的抽象基类。
+"""
+
 import time
 from typing import Any, Dict, List, Optional, Tuple, Type, Union
 

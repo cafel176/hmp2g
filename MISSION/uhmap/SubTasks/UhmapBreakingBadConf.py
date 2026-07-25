@@ -1,3 +1,7 @@
+"""
+模块：UhmapBreakingBad 子任务配置
+定义 Breaking Bad 场景的观测维度和实体数量。
+"""
 
 class SubTaskConfig():
     empty = ""

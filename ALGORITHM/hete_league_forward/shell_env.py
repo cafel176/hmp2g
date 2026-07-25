@@ -1,3 +1,12 @@
+"""
+shell_env.py - 环境交互包装器（hete_league_forward 版本）
+
+负责将强化学习智能体与底层环境进行对接，核心功能：
+1. 观测格式转换：将原始环境观测转换为网络输入
+2. 动作转换：将网络输出动作转换为环境可执行格式
+3. 异构智能体类型管理
+"""
+
 import numpy as np
 from config import GlobalConfig
 from UTIL.colorful import *

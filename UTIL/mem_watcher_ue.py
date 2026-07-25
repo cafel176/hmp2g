@@ -1,12 +1,17 @@
+"""
+模块名: mem_watcher_ue
+用途: UE4 引擎内存监控工具。
+说明: 专用于监控 Unreal Engine 4 编辑器进程的内存使用情况，
+      通过 psutil 查找 UE4Editor.exe 进程并获取其内存占用，
+      通过可视化组件实时展示。
+"""
+
 def validate_path():
+    """验证并设置工作目录和 Python 路径"""
     import os, sys
-    # '/home/hmp/xx/hmp2g-heterogeneous-phase2/UTIL'
     dir_name = os.path.dirname(__file__)
-    # '/home/hmp/xx/hmp2g-heterogeneous-phase2'
     root_dir_assume = os.path.abspath(os.path.dirname(__file__) +  '/..')
-    # change working dir
     os.chdir(root_dir_assume)
-    # import root
     sys.path.append(root_dir_assume)
     
 validate_path()
@@ -14,6 +19,14 @@ import time, requests, threading, os, atexit, psutil
 from UTIL.colorful import *
 
 def thread_dfs(p, depth=0, info=None):
+    """
+    递归深度优先遍历进程树，收集各进程的内存信息。
+    
+    参数:
+        p: 进程 ID 或 psutil.Process 对象
+        depth: 当前递归深度
+        info: 信息收集字典
+    """
     try:
         if isinstance(p, int):
             p = psutil.Process(p)
@@ -25,19 +38,17 @@ def thread_dfs(p, depth=0, info=None):
         pp = p
         print_info(depth, pp, info)
         if len(p.children())>0:
-            # print('有子进程')
             for child in p.children():
                 if hasattr(child,'children') and len(child.children())>0:
                     thread_dfs(child, depth = depth+1, info=info)
                 else:
                     pp = child
                     print_info(depth+1, pp, info)
-        else:
-            pass
     except:
         return
 
 def print_info(depth, pp, info=None):
+    """打印并记录单个进程的内存信息"""
     pid = pp.pid
     name = pp.name()
     name_trim = 'HmapShmPoolWorker'  if name.startswith('HmapShmPoolWorker') else name
@@ -52,9 +63,16 @@ def print_info(depth, pp, info=None):
     info[name_trim]['mem'] += mem
     info[name_trim]['procs'] += 1
 
-
 def find_procs_by_name(name):
-    "Return a list of processes matching 'name'."
+    """
+    按进程名称查找匹配的进程（仅返回第一个匹配结果）。
+    
+    参数:
+        name: 进程名称
+        
+    返回:
+        匹配的第一个 psutil.Process 对象
+    """
     ls = []
     for p in psutil.process_iter(["name", "exe", "cmdline"]):
         if name == p.info['name'] or \
@@ -71,15 +89,19 @@ if __name__ ==  "__main__":
             rapid_flush=True, draw_mode='Img'
     )
 
-
 def main(root_name = 'UE4Editor.exe'):
+    """
+    主函数：监控 UE4 编辑器进程的内存使用情况。
+    
+    参数:
+        root_name: 要监控的进程名称，默认为 'UE4Editor.exe'
+    """
     pid = find_procs_by_name(root_name)
-    mem = (pid.memory_info().rss / 1024 / 1024 / 1024)
+    mem = (pid.memory_info().rss / 1024 / 1024 / 1024)  # 转换为 GB
     mcv.rec(mem, 'mem')
     mcv.rec_show()
 
 if __name__ ==  "__main__":
     while True:
         main()
-        time.sleep(10) # 十分钟一次
-        # time.sleep(300) # 十分钟一次
+        time.sleep(10)  # 每 10 秒监控一次

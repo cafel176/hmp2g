@@ -1,3 +1,8 @@
+"""
+模块：UHMap 环境包装器（uhmap_env_wrapper）
+UHMap 是连接 HMP 算法与 Unreal Engine 仿真器的核心环境。
+包含：环境初始化、UE 进程管理、TCP 通信、子任务加载等功能。
+"""
 import json, os, subprocess, time, stat, platform, importlib
 import numpy as np
 from UTIL.colorful import print蓝, print靛, print亮红
@@ -10,6 +15,7 @@ from .agent import Agent
 
 # please register this into MISSION/env_router.py
 def make_uhmap_env(env_id, rank):
+    """创建 UHMap 环境的工厂函数。"""
     if ScenarioConfig.SubTaskSelection == 'UhmapEnv':
         return UhmapEnv(rank)
     else:
@@ -19,6 +25,7 @@ def make_uhmap_env(env_id, rank):
         return ST_CLASS(rank)
 
 def get_subtask_conf(subtask):
+    """获取子任务的配置类。"""
     ST = subtask
     assert os.path.exists(f'./MISSION/uhmap/SubTasks/{ST}Conf.py'), "Configuration not found!"
     ST_CONF_CLASS = getattr(importlib.import_module(f'.SubTasks.{ST}Conf', package='MISSION.uhmap'), 'SubTaskConfig')
@@ -26,9 +33,9 @@ def get_subtask_conf(subtask):
 
 
 
-
 def usual_id_arrangment(N_AGENT_EACH_TEAM):
     """
+        根据每队智能体数量生成 ID 分配。
         e.g., 
         input [5, 3]
         output [range(0,5), range(5,8)]
@@ -41,13 +48,17 @@ def usual_id_arrangment(N_AGENT_EACH_TEAM):
     return AGENT_ID_EACH_TEAM
 
 # please register this ScenarioConfig into MISSION/env_router.py
-class ScenarioConfig(object):  
-    '''
-        ScenarioConfig: This config class will be 'injected' with new settings from JSONC.
-        (E.g., override configs with ```python main.py --cfg example.jsonc```)
-        (As the name indicated, ChainVars will change WITH vars it 'chained_with' during config injection)
-        (please see UTIL.config_args to find out how this advanced trick works out.)
-    '''
+class ScenarioConfig(object):
+    """UHMap 场景配置类。
+
+    配置项可通过 JSONC 文件注入覆盖。
+    包含：UE 连接参数、子任务选择、帧率/时间膨胀控制、动作格式等。
+
+    主要分组：
+    - Part 1: HMP 核心所需（队伍/智能体数量）
+    - Part 2: UHMap 环境自身参数（端口、等级、帧率）
+    - Part 3: 算法所需（观测维度、动作数量）
+    """
     # <Part 1> Needed by the hmp core #
     N_AGENT_EACH_TEAM = [10, ]
     AGENT_ID_EACH_TEAM = usual_id_arrangment(N_AGENT_EACH_TEAM)
@@ -56,7 +67,7 @@ class ScenarioConfig(object):
     # chained parameters, will change along with 'N_AGENT_EACH_TEAM'
     AGENT_ID_EACH_TEAM_cv = ChainVar(lambda N_AGENT_EACH_TEAM: usual_id_arrangment(N_AGENT_EACH_TEAM), chained_with=['N_AGENT_EACH_TEAM'])
     N_TEAM_cv = ChainVar(lambda N_AGENT_EACH_TEAM: len(N_AGENT_EACH_TEAM), chained_with=['N_AGENT_EACH_TEAM'])
-    
+
     # algorithm selection
     TEAM_NAMES = ['ALGORITHM.None->None',]
 
@@ -97,7 +108,7 @@ class ScenarioConfig(object):
 
     # this is not going to be precise,
     # the precise step time will be floor(StepGameTime/TimeDilation*FrameRate)*TimeDilation/FrameRate
-    StepGameTime = 0.5  
+    StepGameTime = 0.5
 
     UhmapServerExe = 'F:/UHMP/Build/WindowsServer/UHMPServer.exe'
     UhmapRenderExe = ''
@@ -120,8 +131,6 @@ class ScenarioConfig(object):
     obs_n_entity = get_subtask_conf(UnrealLevel).obs_n_entity
     obs_n_entity_cv = ChainVar(lambda UnrealLevel:get_subtask_conf(UnrealLevel).obs_n_entity, chained_with=['SubTaskSelection'])
 
-    # # ObsBreakBase = 1e4
-
     UhmapVersion = '2.3'
 
     CanTurnOff = False
@@ -130,10 +139,11 @@ class ScenarioConfig(object):
     HeteAgents = False
 
     # 演示demo类别
-    DemoType = "Default" 
+    DemoType = "Default"
 
 
 class UhmapEnvParseHelper:
+    """UHMap 环境解析辅助基类，子任务应实现观测解析和构建方法。"""
     def parse_response_ob_info(self, response):
         raise NotImplementedError
 
@@ -142,6 +152,15 @@ class UhmapEnvParseHelper:
 
 
 class UhmapEnv(BaseEnv, UhmapEnvParseHelper):
+    """UHMap 主环境类。
+
+    继承自 BaseEnv 和 UhmapEnvParseHelper。
+    负责：
+    1. 启动/管理 UE 仿真进程
+    2. TCP 通信（发送动作、接收观测）
+    3. 生命周期管理（定期重启防止内存泄漏）
+    4. 子任务逻辑（通过 SubTaskConfig 配置）
+    """
     def __init__(self, rank) -> None:
         super().__init__(rank)
         self.id = rank
@@ -159,7 +178,7 @@ class UhmapEnv(BaseEnv, UhmapEnvParseHelper):
 
         # Restart env, this is very fast, can be a failsafe if there is memory leaking away on UE side
         self.max_simulation_life = 2048
-        
+
         self.simulation_life = self.max_simulation_life
         # with a lock, we can initialize UE side one by one (not necessary though)
 
@@ -170,7 +189,7 @@ class UhmapEnv(BaseEnv, UhmapEnvParseHelper):
 
         self.activate_simulation(self.id, find_port=True)
 
-        # thread 0 finish its initialization, 
+        # thread 0 finish its initialization,
         if rank == 0:
             with open(traffic_light, mode='w+') as f: f.write(traffic_light)
 
@@ -180,9 +199,18 @@ class UhmapEnv(BaseEnv, UhmapEnvParseHelper):
         self.terminate_simulation()
 
     def activate_simulation(self, rank, find_port=True):
+        """激活 UE 仿真进程并建立 TCP 连接。
+
+        流程：
+        1. 查找空闲端口
+        2. 验证配置参数（浮点精度等）
+        3. 启动 UE 子进程（Headless 或 Render 模式）
+        4. 建立 TCP 连接（最多重试 150 次）
+        5. 释放端口绑定
+        """
         print('thread %d initializing'%rank)
         self.sim_thread = 'activiting'
-        
+
         if find_port:
             self.render = ScenarioConfig.render #  and (rank==0)
             self.hmp_ue_port = ScenarioConfig.UhmapPort
@@ -195,8 +223,8 @@ class UhmapEnv(BaseEnv, UhmapEnvParseHelper):
                 print蓝('To visualize on Windows, use Git Bash to run "./UHMP.exe -OpenLevel=%s:%d -WINDOWED -TimeDilation=%.8f -FrameRate=%.8f -IOInterval=%.8f -DebugMod=False -LockGameDuringCom=True", do NOT use powershell or CMD. '%(
                     get_host_ip(), self.ue_vis_port, ScenarioConfig.TimeDilation, ScenarioConfig.FrameRate, ScenarioConfig.StepGameTime))
             self.ip_port = (ScenarioConfig.TcpAddr, self.hmp_ue_port)
-        
-        
+
+
         # os.system()
         if not ScenarioConfig.UElink2editor:
             assert ScenarioConfig.AutoPortOverride
@@ -205,32 +233,32 @@ class UhmapEnv(BaseEnv, UhmapEnvParseHelper):
             # causing some error calcualtion dt = 1/FrameRate
             # which will be enlarged due to Butterfly Effect
             # therefore we have to make sure that FrameRate = 16,32,64,...
-            print('checking ScenarioConfig args problems ...') 
+            print('checking ScenarioConfig args problems ...')
             assert ScenarioConfig.TimeDilation <= 128, "* TimeDilation <= 128 *"
             assert binary_friendly(1/ScenarioConfig.FrameRate), "* A Butterfly Effect problem *"
             assert binary_friendly(ScenarioConfig.TimeDilation/256), "* A Butterfly Effect problem *"
-            # real_step_time = 
-            #   np.floor(ScenarioConfig.StepGameTime/ScenarioConfig.TimeDilation*ScenarioConfig.FrameRate) 
+            # real_step_time =
+            #   np.floor(ScenarioConfig.StepGameTime/ScenarioConfig.TimeDilation*ScenarioConfig.FrameRate)
             #   * ScenarioConfig.TimeDilation / ScenarioConfig.FrameRate
             if not self.render:
                 simulation_exe = ScenarioConfig.UhmapServerExe
                 assert 'Server' in simulation_exe
-            else: 
+            else:
                 simulation_exe = ScenarioConfig.UhmapRenderExe
                 assert 'NoEditor' in simulation_exe
 
             if platform.system()=="Linux":
                 if self.render: assert False, "You really want to render on Linux? If so, remove this line."
-                if simulation_exe.endswith('.exe'): 
+                if simulation_exe.endswith('.exe'):
                     simulation_exe = simulation_exe.replace('/Windows', '/Linux')
                     simulation_exe = simulation_exe.replace('.exe','.sh')
                 # expand '~' path
                 simulation_exe = os.path.expanduser(simulation_exe)
             else:   # Windows
-                if simulation_exe.endswith('.sh'): 
+                if simulation_exe.endswith('.sh'):
                     simulation_exe = simulation_exe.replace('/Linux', '/Windows')
                     simulation_exe = simulation_exe.replace('.sh', '.exe')
-                if simulation_exe.startswith('/home'): 
+                if simulation_exe.startswith('/home'):
                     simulation_exe = './TEMP' + simulation_exe
 
             if not os.path.exists(simulation_exe):
@@ -251,11 +279,11 @@ class UhmapEnv(BaseEnv, UhmapEnvParseHelper):
                 # start child process
                 self.sim_thread = subprocess.Popen([
                     simulation_exe,
-                    # '-log', 
+                    # '-log',
                     '-TcpPort=%d'%self.hmp_ue_port,   # port for hmp data exchanging
                     '-Port=%d'%self.ue_vis_port,   # port for remote visualizing
-                    '-OpenLevel=%s'%ScenarioConfig.UnrealLevel, 
-                    '-TimeDilation=%.8f'%ScenarioConfig.TimeDilation, 
+                    '-OpenLevel=%s'%ScenarioConfig.UnrealLevel,
+                    '-TimeDilation=%.8f'%ScenarioConfig.TimeDilation,
                     '-FrameRate=%.8f'%ScenarioConfig.FrameRate,
                     '-IOInterval=%.8f'%ScenarioConfig.StepGameTime,
                     '-Seed=%d'%int(np.random.rand()*1e5), # 如果已经设定了主线程随机数种子，这里随机出来的数字则是确定的
@@ -269,11 +297,11 @@ class UhmapEnv(BaseEnv, UhmapEnvParseHelper):
             elif self.render and simulation_exe != '':
                 self.sim_thread = subprocess.Popen([
                     simulation_exe,
-                    # '-log', 
+                    # '-log',
                     '-TcpPort=%d'%self.hmp_ue_port,   # port for hmp data exchanging
                     '-Port=%d'%self.ue_vis_port,   # port for remote visualizing
-                    '-OpenLevel=%s'%ScenarioConfig.UnrealLevel, 
-                    '-TimeDilation=%.8f'%ScenarioConfig.TimeDilation, 
+                    '-OpenLevel=%s'%ScenarioConfig.UnrealLevel,
+                    '-TimeDilation=%.8f'%ScenarioConfig.TimeDilation,
                     '-FrameRate=%.8f'%ScenarioConfig.FrameRate,
                     '-IOInterval=%.8f'%ScenarioConfig.StepGameTime,
                     '-Seed=%d'%int(np.random.rand()*1e5), # 如果已经设定了主线程随机数种子，这里随机出来的数字则是确定的
@@ -298,11 +326,11 @@ class UhmapEnv(BaseEnv, UhmapEnvParseHelper):
         self.client = TcpClientP2PWithCompress(self.ip_port)
         MAX_RETRY = 150
         for i in range(MAX_RETRY):
-            try: 
+            try:
                 self.client.manual_connect()
                 print('handshake complete %d'%rank)
                 break
-            except: 
+            except:
                 if i>25:
                     print('Thread %d: Trying to connect to unreal engine. Related library not in memory, going to take some minutes. Retry %d ...'%(rank, i))
                 elif i>75:
@@ -312,7 +340,7 @@ class UhmapEnv(BaseEnv, UhmapEnvParseHelper):
                 time.sleep(1)
         # now that port is bind, no need to hold them anymore
         if find_port:
-            if ScenarioConfig.AutoPortOverride: 
+            if ScenarioConfig.AutoPortOverride:
                 release_port_fn(self.hmp_ue_port)
             if not ScenarioConfig.UElink2editor:
                 release_port_fn(self.ue_vis_port)
@@ -321,6 +349,7 @@ class UhmapEnv(BaseEnv, UhmapEnvParseHelper):
 
 
     def terminate_simulation(self):
+        """终止 UE 仿真进程。"""
         if hasattr(self,'sim_thread') and (self.sim_thread is not None) and (self.client is not None):
             # self.sim_thread.terminate()
             # send terminate command to unreal side
@@ -338,6 +367,7 @@ class UhmapEnv(BaseEnv, UhmapEnvParseHelper):
 
     # override reset function
     def reset(self):
+        """重置环境，必要时重启仿真（防止内存泄漏）。"""
         self.simulation_life -= 1
         if self.simulation_life < 0:
             print('restarting simutation')
@@ -346,12 +376,12 @@ class UhmapEnv(BaseEnv, UhmapEnvParseHelper):
             self.activate_simulation(self.id, find_port=False)
 
     def sleep(self):
+        """休眠（终止仿真）。"""
         self.simulation_life = -1
         self.terminate_simulation()
 
     # override step function
     def step(self, act):
+        """执行一步环境交互（由子类实现）。"""
         raise NotImplementedError
         # return (ob, RewardForAllTeams,  done, info)  # choose this if RewardAsUnity
-        
-

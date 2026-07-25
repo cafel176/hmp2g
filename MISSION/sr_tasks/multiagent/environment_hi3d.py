@@ -1,9 +1,14 @@
+"""
+模块：Hunter-Invader 3D 环境包装器（environment_hi3d）
+为猎手-入侵者 3D 场景提供专门的 MultiAgentEnv 实现。
+支持多队对抗（脚本 AI vs RL 算法）和队伍排名计算。
+"""
 import gym
 from gym import spaces
 from gym.envs.registration import EnvSpec
 import numpy as np
 from .multi_discrete import MultiDiscrete
-from .scenarios.hunter_invader3d_v2 import ScenarioConfig 
+from .scenarios.hunter_invader3d_v2 import ScenarioConfig
 def normalize(mat):
     return mat / (np.linalg.norm(mat, axis=-1)+1e-10)
 
@@ -11,6 +16,13 @@ def normalize(mat):
 # environment for all agents in the multiagent world
 # currently code assumes that no agents will be created/destroyed at runtime!
 class MultiAgentEnv(gym.Env):
+    """Hunter-Invader 3D 场景的 Gym 环境包装器。
+    
+    与基类区别：
+    1. 支持两队（猎手队 vs 入侵者队）对抗
+    2. 每队独立计算奖励
+    3. 结束时有队伍排名信息
+    """
     metadata = {
         'render.modes': ['human', 'rgb_array']
     }
@@ -89,6 +101,7 @@ class MultiAgentEnv(gym.Env):
         return self.world.MaxEpisodeStep
 
     def step(self, action_n):
+        """执行一步环境交互，返回每队奖励。"""
         obs_n = []
         reward_n = []
         done_n = []
@@ -112,7 +125,7 @@ class MultiAgentEnv(gym.Env):
 
         if done:
             # [队伍1：脚本ai, 队伍2：RL算法排名]
-            if win: 
+            if win:
                 # [脚本规则排名第2, RL算法排名第1]
                 team_ranking = [1, 0]
             else:
@@ -124,6 +137,7 @@ class MultiAgentEnv(gym.Env):
         return np.array(obs_n), reward_t, done_n, info
 
     def reset(self):
+        """重置环境。"""
         # reset world
         self.reset_callback(self.world)
         # reset renderer
@@ -162,6 +176,7 @@ class MultiAgentEnv(gym.Env):
 
     # set env action for a particular agent
     def _set_action(self, action, agent, action_space, time=None):
+        """将动作编号转换为智能体的实际控制信号（支持 3D 动作）。"""
         agent.action.u = np.zeros(self.world.dim_p)
         agent.action.c = np.zeros(self.world.dim_c)
         # process action
@@ -222,7 +237,6 @@ class MultiAgentEnv(gym.Env):
 
     def get_env_info(self):
         env_info = {"state_shape": self.get_state().shape[0],
-                    # "state_shape": self.observation_space[0].shape[0],
                     "obs_shape": self.observation_space[0].shape[0],
                     "n_actions": self.action_space[0].n,
                     "n_agents": self.n,
@@ -232,10 +246,6 @@ class MultiAgentEnv(gym.Env):
     def get_state(self):
         assert False
         return np.concatenate([self._get_obs(agent) for agent in self.agents])
-        # entity_pos = [entity.state.p_pos for entity in self.world.landmarks]
-        # agent_pos = [other.state.p_pos for other in self.world.agents]
-        # agent_vel = [other.state.p_vel for other in self.world.agents]
-        # return np.concatenate(agent_pos+agent_vel+entity_pos)
 
     def get_avail_actions(self):
         assert False
@@ -277,7 +287,6 @@ class BatchMultiAgentEnv(gym.Env):
             obs, reward, done, _ = env.step(action_n[i:(i+env.n)], time)
             i += env.n
             obs_n += obs
-            # reward = [r / len(self.env_batch) for r in reward]
             reward_n += reward
             done_n += done
         return obs_n, reward_n, done_n, info_n

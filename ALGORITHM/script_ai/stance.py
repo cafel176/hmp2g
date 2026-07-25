@@ -1,3 +1,9 @@
+"""
+stance.py - 脚本 AI 态势评估模块
+
+实现智能体的态势评估，包括进攻、防守、撤退等状态判断。
+"""
+
 import copy
 import random
 import numpy as np

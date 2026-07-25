@@ -1,3 +1,7 @@
+# ============================================================
+# 模块: ppo.py
+# 用途: PPO 训练器，包含轨迹采样和双裁剪 PPO 损失计算。
+# ============================================================
 import torch, math  # v
 import torch.nn as nn
 import torch.nn.functional as F
@@ -12,6 +16,9 @@ from config import GlobalConfig as cfg
 from UTIL.gpu_share import GpuShareUnit
 
 class TrajPoolSampler():
+    """
+    轨迹池采样器。
+    """
     def __init__(self, n_div, traj_pool, flag, prevent_batchsize_oom=False):
         self.n_pieces_batch_division = n_div
         self.prevent_batchsize_oom = prevent_batchsize_oom    
@@ -127,6 +134,9 @@ def est_check(x, y):
     return
 
 class PPO():
+    """
+    PPO 训练器。
+    """
     def __init__(self, policy_and_critic, ppo_config, mcv=None):
         self.policy_and_critic = policy_and_critic
         self.clip_param = ppo_config.clip_param

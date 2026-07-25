@@ -1,3 +1,8 @@
+"""
+强化学习算法基础模块（conc 版本）
+定义 AlgorithmConfig（算法配置）和 ReinforceAlgorithmFoundation（强化学习算法基础框架）。
+实现 PPO 算法的整体流程：环境交互、轨迹管理、模型训练和保存。
+"""
 import os, torch, json, time
 import numpy as np
 from UTIL.colorful import *
@@ -6,6 +11,14 @@ from config import GlobalConfig
 from UTIL.tensor_ops import __hash__, pad_vec_array, copy_clone, my_view
 
 class AlgorithmConfig:  # configuration, open to jsonc modification
+    """算法配置类
+    
+    集中管理 PPO 算法的所有超参数，包括：
+    - 轨迹相关：gamma, tau, train_traj_needed
+    - PPO 相关：clip_param, ppo_epoch, lr
+    - 网络相关：n_focus_on, use_normalization
+    - 损失相关：value_loss_coef, entropy_coef
+    """
     gamma = 0.99
     tau = 0.95
     train_traj_needed = 512
@@ -44,7 +57,27 @@ class AlgorithmConfig:  # configuration, open to jsonc modification
 
     
 class ReinforceAlgorithmFoundation(object):
+    """强化学习算法基础框架
+    
+    整合策略网络、PPO 训练器和轨迹管理器，提供完整的强化学习流程。
+    负责环境交互、动作生成、轨迹收集和模型训练。
+    
+    关键属性:
+        policy (Net): 策略网络
+        trainer (PPO): PPO 训练器
+        batch_traj_manager (BatchTrajManager): 批量轨迹管理器
+        shell_env (ShellEnvWrapper): 环境交互包装器
+    """
     def __init__(self, n_agent, n_thread, space, mcv=None, team=None):
+        """初始化强化学习算法基础框架
+        
+        参数:
+            n_agent (int): 智能体数量
+            n_thread (int): 并行环境线程数
+            space (dict): 动作和观测空间字典
+            mcv: 监控控制器，可选
+            team: 队伍编号，可选
+        """
         self.n_thread = n_thread
         self.n_agent = n_agent
         self.act_space = space['act_space']

@@ -1,3 +1,11 @@
+"""
+foundation.py - 异构强化学习算法基础框架（hete_league_forward 版本）
+
+该模块定义了异构强化学习算法的核心框架，包括：
+1. AlgorithmConfig: 算法配置类，可被 JSON 配置动态注入
+2. ReinforceAlgorithmFoundation: 强化学习算法基类
+"""
+
 import os, time, torch, traceback, shutil, pickle, io
 import numpy as np
 from UTIL.colorful import *
@@ -89,6 +97,15 @@ class CPU_Unpickler(pickle.Unpickler):
         else:
             return super().find_class(module, name)
 class ReinforceAlgorithmFoundation(RLAlgorithmBase):
+    """
+    强化学习算法基类（hete_league_forward 版本）
+
+    继承自 RLAlgorithmBase，实现了完整的 PPO 训练流程。
+    与 hete_league 版本的区别：
+    - 使用参数化的 ActionConvertLegacy（支持多团队配置）
+    - 支持动态 n_entity_placeholder 配置
+    """
+
     def __init__(self, n_agent, n_thread, space, mcv=None, team=None):
         from .shell_env import ShellEnvWrapper, ActionConvertLegacy
         from .hete_net import HeteNet

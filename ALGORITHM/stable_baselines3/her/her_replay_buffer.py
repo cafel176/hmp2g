@@ -1,3 +1,9 @@
+"""
+her_replay_buffer.py - HER 回放缓冲区
+
+HER 算法的经验回放缓冲区实现。
+"""
+
 from collections import deque
 from typing import Any, Dict, List, Optional, Tuple, Union
 

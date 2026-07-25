@@ -1,4 +1,8 @@
 # cython: language_level=3
+# ============================================================
+# 模块: trajectory.py
+# 用途: 轨迹管理模块，定义轨迹数据结构和 GAE 回报计算。
+# ============================================================
 from config import GlobalConfig
 import numpy as np
 from numpy.core.numeric import indices
@@ -12,7 +16,9 @@ def _flatten_helper(T, N, _tensor):
 
 
 class trajectory(TRAJ_BASE):
-
+    """
+    单条轨迹数据结构。
+    """
     def __init__(self, traj_limit, env_id):
         super().__init__(traj_limit, env_id)
         self.reference_track_name = 'value'
@@ -240,6 +246,9 @@ class TrajManagerBase(object):
 
 
 class BatchTrajManager(TrajManagerBase):
+    """
+    批量轨迹管理器。
+    """
     def __init__(self, n_env, traj_limit, trainer_hook):
         super().__init__(n_env, traj_limit)
         self.trainer_hook = trainer_hook

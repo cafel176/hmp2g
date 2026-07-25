@@ -1,3 +1,10 @@
+# ============================================================
+# 模块: foundation.py
+# 用途: 算法基础框架，包含 AlgorithmConfig（可被 JSON 配置文件覆盖）
+#       和 ReinforceAlgorithmFoundation（训练主循环、模型保存等）。
+#       该版本使用公共轨迹管理器 (ALGORITHM.common.traj_gae)，
+#       并支持 ConfigOnTheFly 动态配置。
+# ============================================================
 import os, time, torch, shutil
 import numpy as np
 from UTIL.colorful import *
@@ -127,6 +134,17 @@ class ReinforceAlgorithmFoundation(RLAlgorithmBase, ConfigOnFly):
             self._create_config_fly()
 
     def action_making(self, StateRecall, test_mode):
+        """
+        根据观测生成动作。在无梯度模式下运行策略网络，
+        并创建轨迹片段用于后续训练。
+        
+        参数:
+            StateRecall: 状态记忆字典
+            test_mode: 测试模式标志
+        返回:
+            action: 生成的离散动作
+            StateRecall: 更新后的状态记忆字典
+        """
         assert StateRecall['obs'] is not None, ('Make sure obs is ok')
 
         obs, threads_active_flag = StateRecall['obs'], StateRecall['threads_active_flag']
@@ -156,30 +174,41 @@ class ReinforceAlgorithmFoundation(RLAlgorithmBase, ConfigOnFly):
         if not test_mode: StateRecall['_hook_'] = self.commit_traj_frag(traj_framefrag, req_hook = True)
         return action.copy(), StateRecall
     def interact_with_env(self, StateRecall):
-        '''
-            Interfacing with marl, standard method that you must implement
-            (redirect to shell_env to help with history rolling)
-        '''
+        """
+        与 MARL 环境交互的标准接口。
+        
+        参数:
+            StateRecall: 状态记忆字典
+        返回:
+            actions_list, StateRecall
+        """
         return self.shell_env.interact_with_env(StateRecall)
 
 
     def interact_with_env_genuine(self, StateRecall):
-        '''
-            When shell_env finish the preparation, interact_with_env_genuine is called
-            (Determine whether or not to do a training routinue)
-        '''
+        """
+        真实交互函数，决定是否执行训练。
+        
+        参数:
+            StateRecall: 状态记忆字典
+        返回:
+            action, StateRecall
+        """
         if not StateRecall['Test-Flag']: self.train()  # when needed, train!
         return self.action_making(StateRecall, StateRecall['Test-Flag'])
 
 
     def train(self):
+        """
+        训练入口。触发 PPO 训练并执行 yita 调度和共鸣规划。
+        """
         if self.batch_traj_manager.can_exec_training():
             # time to start a training routine
             self.batch_traj_manager.train_and_clear_traj_pool()
             self.stage_planner.update_plan()
             if AlgorithmConfig.ConfigOnTheFly: self._config_on_fly()
     '''
-        Get event from hmp task runner, save model now!
+        接收 HMP 任务运行器的通知事件，保存模型并更新胜率。
     '''
     def on_notify(self, message, **kargs):
         self.stage_planner.update_test_winrate(kargs['win_rate'])
@@ -189,6 +218,13 @@ class ReinforceAlgorithmFoundation(RLAlgorithmBase, ConfigOnFly):
         )
 
     def save_model(self, update_cnt, info=None):
+        """
+        保存模型检查点。
+        
+        参数:
+            update_cnt: 更新次数
+            info: 附加信息
+        """
         '''
             save model now!
             save if triggered when: on_notify() is called

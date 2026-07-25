@@ -1,3 +1,9 @@
+# ============================================================
+# 模块: net.py
+# 用途: 主策略网络（conc 版本），使用 Concentration 注意力模块，
+#       支持 DualConc 双通道处理、策略共鸣 (Policy Resonance)，
+#       以及 BAL (Balance All Levels) 价值头。
+# ============================================================
 import math
 import torch,time,random
 import torch.nn as nn
@@ -22,6 +28,20 @@ from UTIL.tensor_ops import repeat_at, one_hot_with_nan, gather_righthand, pt_in
     network initialize
 """
 class Net(Logit2Act, nn.Module):
+    """
+    主策略网络（conc 版本）。
+    支持 DualConc 双通道 Concentration、策略共鸣 (Policy Resonance)、
+    BAL 价值头（多级别价值分布）。
+    
+    关键属性:
+        AT_obs_encoder: 观测编码器
+        MIX_conc_core_f/h: 当前/历史实体的集中注意力
+        AT_get_logit_db: 动作 logits 生成
+        CT_get_value: BAL 价值估计
+        CT_get_threat: 威胁估计
+        ccategorical: 自定义采样器
+        stage_planner: 阶段规划器
+    """
     def __init__(self,
                 rawob_dim,
                 state_dim,
@@ -159,9 +179,15 @@ class Net(Logit2Act, nn.Module):
         
     @Args2tensor_Return2numpy
     def act(self, *args, **kargs):
+        """
+        对外暴露的动作生成接口（numpy 输入/输出）。
+        """
         return self._act(*args, **kargs)
 
     @Args2tensor
     def evaluate_actions(self, *args, **kargs):
+        """
+        评估动作接口（训练时使用，eval_mode=True）。
+        """
         return self._act(*args, **kargs, eval_mode=True)
 

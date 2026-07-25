@@ -1,3 +1,10 @@
+"""
+stage_planner.py - 策略共振阶段规划器（hete_league_forward 版本）
+
+管理策略共振（Policy Resonance）的生命周期，支持 yita 参数
+的渐进式增长和周期移位。
+"""
+
 import math
 from .foundation import AlgorithmConfig
 from UTIL.colorful import *

@@ -1,3 +1,9 @@
+"""
+a_test_reproduce.py - 测试复现脚本 AI
+
+用于复现特定测试场景的脚本 AI。
+"""
+
 import numpy as np
 from UTIL.colorful import *
 from UTIL.tensor_ops import my_view, __hash__

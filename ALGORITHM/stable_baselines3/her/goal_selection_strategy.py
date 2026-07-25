@@ -1,3 +1,9 @@
+"""
+goal_selection_strategy.py - HER 目标选择策略
+
+HER 算法的目标选择策略实现。
+"""
+
 from enum import Enum
 
 

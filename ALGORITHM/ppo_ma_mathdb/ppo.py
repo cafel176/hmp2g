@@ -1,3 +1,9 @@
+"""
+ppo.py - PPO 训练器（ppo_ma_mathdb 版本）
+
+ppo_ma_mathdb 算法的 PPO 训练器。
+"""
+
 import torch, math, traceback
 import torch.nn as nn
 import torch.nn.functional as F

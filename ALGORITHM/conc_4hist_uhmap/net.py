@@ -1,3 +1,8 @@
+# ============================================================
+# 模块: net.py
+# 用途: 策略网络（uhmap 版），包含 Concentration、Extraction_Module、
+#       SimpleAttention 和主网络 Net（支持 DualConc、Skip-connect）。
+# ============================================================
 import math
 import torch,time,random
 import torch.nn as nn
@@ -36,6 +41,11 @@ def weights_init(m):
     init_fn(m)
 
 class Concentration(nn.Module):
+    """
+    集中注意力模块 (Concentration)。
+    通过注意力机制从实体集合中选择与当前智能体最相关的 k 个实体，
+    并生成激励分支和传递分支的输出。
+    """
     def __init__(self, n_focus_on, h_dim, skip_connect=False, skip_connect_dim=0, adopt_selfattn=False):
         super().__init__()
         self.n_focus_on = n_focus_on
@@ -94,6 +104,7 @@ class Concentration(nn.Module):
 
 
 class SimpleAttention(nn.Module):
+    """简化的注意力机制模块。"""
     def __init__(self, h_dim):
         super().__init__()
         self.W_query = nn.Parameter(torch.Tensor(h_dim, h_dim))
@@ -144,6 +155,10 @@ class Extraction_Module(nn.Module): # merge by MLP version
     network initialize
 """
 class Net(nn.Module):
+    """
+    主策略网络（uhmap 版）。
+    支持 Concentration、DualConc、Skip-connect 等特性。
+    """
     def __init__(self, 
                     rawob_dim, 
                     n_action, 

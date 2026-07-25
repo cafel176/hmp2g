@@ -1,3 +1,7 @@
+"""
+模块：UhmapIntercept 子任务配置
+定义拦截场景的智能体列表（地标 + 目标）。
+"""
 
 class SubTaskConfig():
     agent_list = [

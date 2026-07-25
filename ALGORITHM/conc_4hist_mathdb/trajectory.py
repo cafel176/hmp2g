@@ -1,3 +1,8 @@
+# ============================================================
+# 模块: trajectory.py
+# 用途: 轨迹管理模块，定义轨迹数据结构、GAE 回报计算、
+#       轨迹池管理和批量训练触发机制。
+# ============================================================
 # cython: language_level=3
 from config import GlobalConfig
 import numpy as np
@@ -9,16 +14,33 @@ from UTIL.colorful import *
 from UTIL.tensor_ops import __hash__, my_view, np_one_hot, np_repeat_at, np_softmax, scatter_with_nan
 
 class trajectory(TRAJ_BASE):
-
+    """
+    单条轨迹数据结构。
+    继承 TRAJ_BASE，扩展了奖励前推、威胁估计、GAE 回报计算等功能。
+    
+    关键属性:
+        reference_track_name: 用于有效性判断的参考轨迹名称 ('value')
+        need_reward_bootstrap: 是否需要奖励引导
+    """
     def __init__(self, traj_limit, env_id):
         super().__init__(traj_limit, env_id)
         self.reference_track_name = 'value'
 
     def early_finalize(self):
+        """
+        提前终结束轨迹（用于未完成但需要 bootstrap 的轨迹）。
+        设置 need_reward_bootstrap 标志。
+        """
         assert not self.readonly_lock   # unfinished traj
         self.need_reward_bootstrap = True
 
     def set_terminal_obs(self, tobs):
+        """
+        设置终止观测（用于 bootstrap 价值估计）。
+        
+        参数:
+            tobs: 终止时刻的观测
+        """
         self.tobs = copy.deepcopy(tobs)
 
     def cut_tail(self):
@@ -55,6 +77,13 @@ class trajectory(TRAJ_BASE):
         return
 
     def reward_push_forward(self, dead_mask):
+        """
+        奖励前推：当智能体死亡时，将后续奖励前推到死亡前的时刻。
+        支持可选的 gamma 折扣前推。
+        
+        参数:
+            dead_mask: 智能体死亡掩码
+        """
         # self.new_reward = self.reward.copy()
         if AlgorithmConfig.gamma_in_reward_forwarding:
             gamma = AlgorithmConfig.gamma_in_reward_forwarding_value 
@@ -71,8 +100,12 @@ class trajectory(TRAJ_BASE):
         return
 
 
-    # new finalize
     def finalize(self):
+        """
+        轨迹最终化（新版本）。
+        计算死亡掩码、执行奖励前推、计算威胁估计、
+        最后用 GAE 计算回报。
+        """
         self.readonly_lock = True
         assert not self.deprecated_flag
         TJ = lambda key: getattr(self, key) 
@@ -104,6 +137,14 @@ class trajectory(TRAJ_BASE):
         return
 
     def gae_finalize_return(self, reward_key, value_key, new_return_name):
+        """
+        使用 GAE (Generalized Advantage Estimation) 计算回报。
+        
+        参数:
+            reward_key: 奖励数据的属性名
+            value_key: 价值数据的属性名
+            new_return_name: 回报数据的存储属性名
+        """
         # ------- gae parameters -------
         gamma = AlgorithmConfig.gamma 
         tau = AlgorithmConfig.tau
@@ -144,11 +185,26 @@ class trajectory(TRAJ_BASE):
 
 
 class TrajPoolManager(object):
+    """
+    轨迹池管理器。
+    管理已完成轨迹的最终化流程（裁剪、最终化），
+    并标记训练任务类型。
+    """
     def __init__(self, n_pool):
         self.n_pool =  n_pool
         self.cnt = 0
 
     def absorb_finalize_pool(self, pool):
+        """
+        吸收并最终化轨迹池。
+        先裁剪无效时间步，然后对有效轨迹执行 finalize。
+        
+        参数:
+            pool: 轨迹对象列表
+        返回:
+            task: 任务类型列表
+            pool: 最终化后的有效轨迹池
+        """
         for traj_handle in pool:
             traj_handle.cut_tail()
         pool = list(filter(lambda traj: not traj.deprecated_flag, pool))
@@ -169,11 +225,18 @@ class TrajPoolManager(object):
 
 
 
-'''
-    轨迹池管理
-'''
-
 class TrajManagerBase(object):
+    """
+    轨迹管理器基类。
+    管理活跃轨迹的实时更新、数据完整性检查、
+    以及完成轨迹的回收。
+    
+    关键属性:
+        n_env: 环境数量
+        traj_limit: 轨迹最大长度
+        traj_pool: 已完成轨迹池
+        live_trajs: 活跃轨迹列表
+    """
     def __init__(self, n_env, traj_limit):
         self.n_env = n_env
         self.traj_limit = traj_limit
@@ -187,6 +250,13 @@ class TrajManagerBase(object):
         pass
     
     def __check_integraty(self, traj_frag):
+        """
+        检查轨迹片段的完整性。
+        确保所有必需的键都存在且一致。
+        
+        参数:
+            traj_frag: 轨迹片段字典
+        """
         if self.patience < 0: 
             return # stop wasting time checking this
         self.patience -= 1
@@ -197,6 +267,14 @@ class TrajManagerBase(object):
             assert key in traj_frag, ('this key sometimes disappears from the traj_frag:', key)
 
     def batch_update(self, traj_frag):
+        """
+        批量更新所有活跃轨迹。
+        处理 done/skip 标志，将数据分配给对应轨迹，
+        并在轨迹完成时将其移入完成池。
+        
+        参数:
+            traj_frag: 轨迹片段字典
+        """
         self.__check_integraty(traj_frag)
         done = traj_frag['_DONE_']; traj_frag.pop('_DONE_') # done flag
         skip = traj_frag['_SKIP_']; traj_frag.pop('_SKIP_') # skip/frozen flag
@@ -225,6 +303,17 @@ class TrajManagerBase(object):
                 self.live_traj_frame[env_index] = 0
 
     def traj_remember(self, traj, key, content, frag_index, n_active):
+        """
+        将数据存入轨迹对象。
+        支持嵌套字典的扁平化存储（key>subkey 格式）。
+        
+        参数:
+            traj: 目标轨迹对象
+            key: 数据键名
+            content: 数据内容
+            frag_index: 片段索引
+            n_active: 活跃环境数量
+        """
         if content is None: traj.remember(key, None)
         elif isinstance(content, dict):
             for sub_key in content: 
@@ -235,6 +324,16 @@ class TrajManagerBase(object):
 
 
 class BatchTrajManager(TrajManagerBase):
+    """
+    批量轨迹管理器。
+    扩展 TrajManagerBase，增加了批量训练触发逻辑。
+    当轨迹池累积足够样本时触发训练器进行 PPO 更新。
+    
+    关键属性:
+        trainer_hook: 训练器回调函数
+        train_traj_needed: 触发训练所需的最少轨迹数
+        pool_manager: 轨迹池管理器
+    """
     def __init__(self, n_env, traj_limit, trainer_hook):
         super().__init__(n_env, traj_limit)
         self.trainer_hook = trainer_hook
@@ -244,6 +343,13 @@ class BatchTrajManager(TrajManagerBase):
         self.pool_manager = TrajPoolManager(n_pool=self.upper_training_epoch)
 
     def update(self, traj_frag, index):
+        """
+        更新指定索引的轨迹数据（替代方法）。
+        
+        参数:
+            traj_frag: 轨迹片段
+            index: 环境索引列表
+        """
         assert traj_frag is not None
         for j, env_i in enumerate(index):
             traj_handle = self.live_trajs[env_i]
@@ -261,8 +367,17 @@ class BatchTrajManager(TrajManagerBase):
             traj_handle.time_shift()
         return
 
-    # 函数入口
     def feed_traj(self, traj_frag, require_hook=False):
+        """
+        轨迹数据输入入口。
+        支持两种模式：
+        1. 需要 hook：轨迹片段不完整，锁定等待补充
+        2. 不需要 hook：完整轨迹片段，直接批量更新
+        
+        参数:
+            traj_frag: 轨迹片段
+            require_hook: 是否需要 hook 等待
+        """
         # an unlock hook must be executed before new trajectory feed in
         assert self._traj_lock_buf is None
         if require_hook: 
@@ -280,6 +395,13 @@ class BatchTrajManager(TrajManagerBase):
 
         
     def train_and_clear_traj_pool(self):
+        """
+        训练并清空轨迹池。
+        对池中所有轨迹执行最终化，然后调用训练器进行 PPO 更新。
+        
+        返回:
+            update_cnt: 更新后的计数
+        """
         print('do update %d'%self.update_cnt)
 
         current_task_l, self.traj_pool = self.pool_manager.absorb_finalize_pool(pool=self.traj_pool)
@@ -292,10 +414,18 @@ class BatchTrajManager(TrajManagerBase):
         return self.update_cnt
 
     def can_exec_training(self):
+        """判断是否满足训练条件（轨迹池中的轨迹数达到阈值）。"""
         if len(self.traj_pool) >= self.train_traj_needed:  return True
         else:  return False
  
     def unlock_fn(self, traj_frag):
+        """
+        Hook 解锁函数：当奖励数据就绪后调用，
+        合并之前锁定的轨迹片段并执行批量更新。
+        
+        参数:
+            traj_frag: 补充的轨迹片段（含 reward, done 等）
+        """
         assert self._traj_lock_buf is not None
         traj_frag.update(self._traj_lock_buf)
         self._traj_lock_buf = None

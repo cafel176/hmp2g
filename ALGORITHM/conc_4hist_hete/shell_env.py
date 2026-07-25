@@ -1,3 +1,7 @@
+"""
+环境交互包装模块（conc_4hist_hete 版本）
+包装异构智能体与多智能体环境的交互。
+"""
 import numpy as np
 from config import GlobalConfig
 from UTIL.colorful import *

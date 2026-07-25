@@ -1,3 +1,16 @@
+"""
+ppo.py - PPO 训练器实现
+
+实现了 Proximal Policy Optimization (PPO) 训练算法，
+支持异构智能体网络的训练。
+
+核心功能：
+1. PPO 核心损失计算（带双截断的 clip 机制）
+2. 批量轨迹采样和训练
+3. GPU 显存自适应（OOM 保护）
+4. 训练日志记录
+"""
+
 import torch, math, traceback
 import torch.nn as nn
 import torch.nn.functional as F
@@ -12,6 +25,22 @@ from UTIL.gpu_share import GpuShareUnit
 from .ppo_sampler import TrajPoolSampler
 
 class PPO():
+    """
+    PPO 训练器
+
+    实现 PPO 算法，包含：
+    - 带双截断的 clip 机制（positive/negative advantage 分别处理）
+    - 价值损失、熵正则化
+    - 可选概率损失惩罚
+    - GPU 显存自适应管理
+    - 训练统计日志
+
+    属性:
+        policy_and_critic: 策略网络
+        optimizer: Adam 优化器
+        ppo_epoch: 每批数据训练轮数
+        clip_param: PPO clip 参数
+    """
     def __init__(self, policy_and_critic, ppo_config, mcv=None):
         self.policy_and_critic = policy_and_critic
         self.clip_param = ppo_config.clip_param
@@ -45,6 +74,13 @@ class PPO():
 
 
     def freeze_body(self):
+        """
+        冻结共享体，只训练策略头和价值头
+
+        在策略共振模式下调用，将共享编码器参数冻结，
+        仅更新策略头（AT_policy_head）和价值头（CT_）参数。
+        价值头的学习率设为策略头的 10 倍。
+        """
         self.freeze_body = True
         self.at_parameter = [p for p_name, p in self.all_parameter if 'AT_policy_head' in p_name]
         self.at_optimizer = optim.Adam(self.at_parameter, lr=self.lr)
@@ -53,6 +89,16 @@ class PPO():
         print('change train object')
 
     def train_on_traj(self, traj_pool, task):
+        """
+        在轨迹池上执行训练（带 OOM 保护）
+
+        如果 GPU 显存不足（OOM），自动减小批大小重试。
+        批大小通过 TrajPoolSampler.MaxSampleNum 动态调整。
+
+        参数:
+            traj_pool: 轨迹池
+            task: 训练任务标识
+        """
         while True:
             try:
                 with self.gpu_share_unit:
@@ -71,6 +117,18 @@ class PPO():
             torch.cuda.empty_cache()
 
     def train_on_traj_(self, traj_pool, task):
+        """
+        实际训练循环（无 OOM 保护）
+
+        执行多轮 PPO 训练：
+        1. 创建采样器
+        2. 对每轮 epoch：采样 -> 构建计算图 -> 反向传播 -> 梯度裁剪 -> 优化
+        3. 如果策略变化过大（PPO valid percent < 0.7），提前终止
+
+        参数:
+            traj_pool: 轨迹池
+            task: 训练任务标识
+        """
 
         ppo_valid_percent_list = []
         sampler = TrajPoolSampler(n_div=1, traj_pool=traj_pool, flag=task, prevent_batchsize_oom=self.prevent_batchsize_oom)
@@ -117,12 +175,18 @@ class PPO():
         print('change train object')
 
     def log_trivial(self, dictionary):
+        """记录训练统计量"""
         for key in dictionary:
             if key not in self.trivial_dict: self.trivial_dict[key] = []
             item = dictionary[key].item() if hasattr(dictionary[key], 'item') else dictionary[key]
             self.trivial_dict[key].append(item)
 
     def log_trivial_finalize(self, print=True):
+        """
+        最终化训练日志：计算均值并输出
+
+        对所有记录的统计量取平均，输出到控制台和 MCV。
+        """
         for key in self.trivial_dict:
             self.trivial_dict[key] = np.array(self.trivial_dict[key])
         
@@ -138,6 +202,31 @@ class PPO():
 
 
     def establish_pytorch_graph(self, flag, sample, n):
+        """
+        构建 PPO 训练计算图
+
+        核心 PPO 损失计算：
+        1. 从 sample 中读取 obs, advantage, action 等
+        2. 调用策略网络 evaluate_actions 获取新策略输出
+        3. 计算策略损失（带双截断 clip）：
+           - advantage > 0: 限制策略增加幅度
+           - advantage < 0: 限制策略减少幅度
+        4. 计算价值损失（MSE）
+        5. 添加熵正则化和可选概率损失
+
+        双截断机制：
+        - 当 advantage > 0: E_clip = min(E, log(1+clip_param))
+        - 当 advantage < 0: E_clip = max(E, log(1-clip_param), log(5))
+
+        参数:
+            flag: 任务标志（应为 'train'）
+            sample: 采样数据字典
+            n: 当前 epoch 编号
+
+        返回:
+            loss_final: 总损失
+            others: 其他统计量字典
+        """
         obs = _2tensor(sample['obs'])
         advantage = _2tensor(sample['advantage'])
         action = _2tensor(sample['action'])

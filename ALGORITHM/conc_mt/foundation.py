@@ -1,3 +1,7 @@
+# ============================================================
+# 模块: foundation.py
+# 用途: 算法基础框架类，管理策略网络、PPO 训练器和轨迹管理器。
+# ============================================================
 import os, torch, json, time
 import numpy as np
 from UTIL.colorful import *
@@ -6,6 +10,9 @@ from config import GlobalConfig
 from UTIL.tensor_ops import __hash__, repeat_at
 from ALGORITHM.common.rl_alg_base import RLAlgorithmBase
 class AlgorithmConfig:
+    """
+    算法配置类，可通过 JSON 配置文件动态注入新设置。
+    """
     '''
         AlgorithmConfig: This config class will be 'injected' with new settings from json.
         (E.g., override configs with ```python main.py --cfg example.jsonc```)
@@ -75,6 +82,9 @@ def override_cuda_settings(AlgorithmConfig):
         GlobalConfig.gpu_party = AlgorithmConfig.gpu_party_override
 
 class ReinforceAlgorithmFoundation(RLAlgorithmBase):
+    """
+    强化学习算法基础框架类（MT 版），管理策略网络、PPO 训练器和轨迹管理器。
+    """
     def __init__(self, n_agent, n_thread, space, mcv=None, team=None):
         override_cuda_settings(AlgorithmConfig)
         self.n_thread = n_thread

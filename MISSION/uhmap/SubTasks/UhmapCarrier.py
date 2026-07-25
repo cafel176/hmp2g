@@ -1,3 +1,7 @@
+"""
+模块：UhmapCarrier 子任务
+运输车场景，运输车需要护送小型无人机到达目的地。
+"""
 import json, copy, re, inspect, os
 import numpy as np
 from UTIL.tensor_ops import my_view, repeat_at

@@ -1,3 +1,9 @@
+"""
+her.py - HER 算法实现
+
+Hindsight Experience Replay (HER) 算法。
+"""
+
 import io
 import pathlib
 import warnings

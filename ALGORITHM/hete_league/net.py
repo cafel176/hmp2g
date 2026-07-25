@@ -1,3 +1,16 @@
+"""
+net.py - 策略网络与评论家网络定义
+
+定义了 Actor 和 Critic 网络结构：
+1. Net: Actor 网络，包含观测编码器、注意力层、策略头
+2. NetCentralCritic: 中央评论家网络，包含共享编码器和独立的价值头
+
+支持特性：
+- 观测归一化（DynamicNormFix）
+- 策略共振（Policy Resonance）通过 CCategorical 实现
+- 注意力机制处理多实体观测
+"""
+
 import torch, math, copy
 import numpy as np
 import torch.nn as nn
@@ -18,6 +31,22 @@ from ALGORITHM.common.net_manifest import weights_init
     network initialize
 """
 class Net(nn.Module):
+    """
+    Actor 策略网络
+
+    网络结构：
+    1. obs_encoder: 观测编码器（两层 MLP）
+    2. attention_layer: 自注意力层，处理多实体观测
+    3. policy_head: 策略头，输出动作 logits
+
+    支持策略共振（Policy Resonance）：通过 CCategorical 实现
+    支持观测归一化（DynamicNormFix）
+
+    属性:
+        update_cnt: 更新计数（Parameter，不参与梯度计算）
+        _batch_norm: 观测归一化层（可选）
+        ccategorical: 共振采样器（可选）
+    """
     def __init__(self, rawob_dim, n_action, **kwargs):
         super().__init__()
         self.update_cnt = nn.Parameter(
@@ -59,6 +88,30 @@ class Net(nn.Module):
         return self._act(*args, **kargs, eval_mode=True)
 
     def _act(self, obs=None, test_mode=None, eval_mode=False, eval_actions=None, avail_act=None, agent_ids=None, eprsn=None):
+        """
+        策略网络前向传播
+
+        处理流程：
+        1. 检测死亡智能体（观测全为 NaN）
+        2. 可选观测归一化
+        3. NaN 替换为 0
+        4. 共享编码器：obs_encoder -> attention_layer
+        5. 策略头输出 logits
+        6. 根据是否启用策略共振选择采样方式
+
+        参数:
+            obs: 观测 [batch, n_entity, dim]
+            test_mode: 测试模式标志
+            eval_mode: 评估模式（训练时评估旧策略）
+            eval_actions: 评估时使用的动作（用于计算 log_prob）
+            avail_act: 可用动作掩码
+            agent_ids: 智能体 ID
+            eprsn: 共振标志
+
+        返回:
+            (act, 'vph', actLogProbs) 非评估模式
+            ('vph', actLogProbs, distEntropy, probs, others) 评估模式
+        """
         assert not (self.forbidden)
         mask_dead = torch.isnan(obs).any(-1)    # find dead agents
         
@@ -103,6 +156,23 @@ class Net(nn.Module):
         else:             return 'vph', actLogProbs, distEntropy, probs, others
 
     def _logit2act_rsn(self, logits_agent_cluster, eval_mode, test_mode, eval_actions=None, avail_act=None, eprsn=None):
+        """
+        带策略共振的 logits 到动作转换
+
+        使用 CCategorical 采样器，在采样过程中抑制最大概率动作，
+        鼓励探索。仅在策略共振激活时使用。
+
+        参数:
+            logits_agent_cluster: 网络输出的原始 logits
+            eval_mode: 评估模式
+            test_mode: 测试模式
+            eval_actions: 评估时使用的动作
+            avail_act: 可用动作掩码
+            eprsn: 共振标志
+
+        返回:
+            (act, actLogProbs, distEntropy, probs)
+        """
         if avail_act is not None: logits_agent_cluster = torch.where(avail_act>0, logits_agent_cluster, -pt_inf())
         act_dist = self.ccategorical.feed_logits(logits_agent_cluster)
         
@@ -115,6 +185,21 @@ class Net(nn.Module):
         return act, actLogProbs, distEntropy, act_dist.probs
 
     def _logit2act(self, logits_agent_cluster, eval_mode, test_mode, eval_actions=None, avail_act=None, **kwargs):
+        """
+        标准 logits 到动作转换（无策略共振）
+
+        使用标准 Categorical 分布进行采样。
+
+        参数:
+            logits_agent_cluster: 网络输出的原始 logits
+            eval_mode: 评估模式
+            test_mode: 测试模式
+            eval_actions: 评估时使用的动作
+            avail_act: 可用动作掩码
+
+        返回:
+            (act, actLogProbs, distEntropy, probs)
+        """
         if avail_act is not None: logits_agent_cluster = torch.where(avail_act>0, logits_agent_cluster, -pt_inf())
         act_dist = Categorical(logits = logits_agent_cluster)
         if not test_mode:  act = act_dist.sample() if not eval_mode else eval_actions
@@ -126,12 +211,26 @@ class Net(nn.Module):
 
     @staticmethod
     def _get_act_log_probs(distribution, action):
+        """计算动作的对数概率"""
         return distribution.log_prob(action.squeeze(-1)).unsqueeze(-1)
     
     
 
 
 class NetCentralCritic(nn.Module):
+    """
+    中央评论家网络
+
+    与 Actor 共享观测编码器，额外包含独立的价值头。
+    评估全局状态价值，为 PPO 提供 baseline。
+
+    网络结构：
+    1. obs_encoder: 与 Actor 共享的观测编码器
+    2. attention_layer: 共享注意力层
+    3. ct_encoder: 评论家专用编码器
+    4. ct_attention_layer: 评论家专用注意力层
+    5. get_value: 价值头，输出标量价值估计
+    """
     def __init__(self, rawob_dim, n_action, **kwargs):
         super().__init__()
         self.update_cnt = nn.Parameter(
@@ -172,6 +271,23 @@ class NetCentralCritic(nn.Module):
 
 
     def estimate_state(self, obs=None, test_mode=None, eval_mode=False, eval_actions=None, avail_act=None, agent_ids=None, eprsn=None):
+        """
+        状态价值估计
+
+        使用共享编码器和评论家专用编码器计算状态价值。
+
+        参数:
+            obs: 观测 [batch, n_entity, dim]
+            test_mode: 测试模式
+            eval_mode: 评估模式
+            eval_actions: 评估动作（未使用）
+            avail_act: 可用动作（未使用）
+            agent_ids: 智能体 ID（未使用）
+            eprsn: 共振标志（未使用）
+
+        返回:
+            value: 状态价值估计 [batch, n_agent, 1]
+        """
         if self.use_normalization:
             if torch.isnan(obs).all(): pass
             else: obs = self._batch_norm(obs, freeze=(eval_mode or test_mode))

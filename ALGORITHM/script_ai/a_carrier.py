@@ -1,3 +1,9 @@
+"""
+a_carrier.py - 运输型脚本 AI
+
+实现运输型智能体的路径规划和货物运输策略。
+"""
+
 import numpy as np
 from UTIL.colorful import *
 from UTIL.tensor_ops import my_view, __hash__

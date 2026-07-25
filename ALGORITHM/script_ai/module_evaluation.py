@@ -1,3 +1,9 @@
+"""
+module_evaluation.py - 模块评估脚本 AI
+
+实现基于模块化评估的智能体决策策略。
+"""
+
 import copy
 import random
 import numpy as np

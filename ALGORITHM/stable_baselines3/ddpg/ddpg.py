@@ -1,3 +1,9 @@
+"""
+ddpg.py - DDPG 算法实现
+
+Deep Deterministic Policy Gradient (DDPG) 算法。
+"""
+
 from typing import Any, Dict, Optional, Tuple, Type, Union
 
 import torch as th

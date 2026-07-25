@@ -1,3 +1,8 @@
+# ============================================================
+# 模块: ppo.py
+# 用途: PPO 训练器，支持 conc/small 两种网络架构，
+#       包含双裁剪 PPO 损失、威胁估计损失、BAL 价值回归。
+# ============================================================
 import torch, math
 import torch.nn as nn
 import torch.nn.functional as F
@@ -14,6 +19,11 @@ from .ppo_sampler import TrajPoolSampler
 
 
 class PPO():
+    """
+    PPO (Proximal Policy Optimization) 训练器。
+    支持双裁剪 PPO 策略损失、BAL 价值回归、威胁估计损失。
+    Actor 和 Critic 使用独立的优化器。
+    """
     def __init__(self, policy_and_critic, ppo_config, mcv=None):
         self.policy_and_critic = policy_and_critic
         self.clip_param = ppo_config.clip_param
@@ -64,6 +74,13 @@ class PPO():
         self.gpu_share_unit = GpuShareUnit(cfg.device, gpu_party=cfg.gpu_party)
 
     def train_on_traj(self, traj_pool, task):
+        """
+        轨迹训练入口（带 GPU 显存保护）。
+        
+        参数:
+            traj_pool: 轨迹池
+            task: 训练任务标识
+        """
         with self.gpu_share_unit:
             self.train_on_traj_(traj_pool, task) 
 
@@ -85,7 +102,16 @@ class PPO():
         #     torch.cuda.empty_cache()
 
     def train_on_traj_(self, traj_pool, task):
-
+        """
+        轨迹训练内部实现。
+        多 epoch 循环采样轨迹数据并更新网络。
+        
+        参数:
+            traj_pool: 轨迹池
+            task: 训练任务标识
+        返回:
+            ppo_update_cnt: 更新计数
+        """
         ppo_valid_percent_list = []
         sampler = TrajPoolSampler(n_div=self.n_div, traj_pool=traj_pool, flag=task, prevent_batchsize_oom=self.prevent_batchsize_oom)
         assert self.n_div == len(sampler)
@@ -120,12 +146,14 @@ class PPO():
         return self.ppo_update_cnt
 
     def log_trivial(self, dictionary):
+        """记录训练过程中的标量指标。"""
         for key in dictionary:
             if key not in self.trivial_dict: self.trivial_dict[key] = []
             item = dictionary[key].item() if hasattr(dictionary[key], 'item') else dictionary[key]
             self.trivial_dict[key].append(item)
 
     def log_trivial_finalize(self, print=True):
+        """最终化并输出记录的指标。"""
         for key in self.trivial_dict:
             self.trivial_dict[key] = np.array(self.trivial_dict[key])
         
@@ -141,6 +169,18 @@ class PPO():
 
 
     def establish_pytorch_graph(self, flag, sample, n):
+        """
+        构建 PyTorch 计算图并计算损失。
+        包含双裁剪 PPO 策略损失、价值损失、熵奖励、威胁估计损失。
+        
+        参数:
+            flag: 任务标识
+            sample: 采样数据
+            n: epoch 索引
+        返回:
+            loss_final: 总损失
+            others: 指标字典
+        """
         obs = _2tensor(sample['obs'])
         state = _2tensor(sample['state']) if 'state' in sample else None
         advantage = _2tensor(sample['advantage'])

@@ -1,3 +1,11 @@
+"""
+div_tree.py - 分割树(Division Tree)模块（hete_league_hn 版本）
+
+实现了一种层次化的智能体分组策略，通过二叉树式的递归分割
+将多个智能体分配到不同的策略网络子网中。
+hete_league_hn 变体：使用 HyperNet 处理异构特征的版本。
+"""
+
 import torch
 import torch.nn as nn
 import numpy as np

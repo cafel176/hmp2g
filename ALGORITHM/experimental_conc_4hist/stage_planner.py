@@ -1,9 +1,16 @@
+# ============================================================
+# 模块: stage_planner.py
+# 用途: 阶段规划器，管理策略共鸣的激活、yita 调度和 eprsn 生成。
+# ============================================================
 import math
 import numpy as np
 from .foundation import AlgorithmConfig
 from UTIL.colorful import *
 
 class PolicyRsnConfig:
+    """
+    策略共鸣配置。
+    """
     resonance_start_at_update = 1
     yita_min_prob = 0.15  #  should be >= (1/n_action)
     yita_max = 0.5
@@ -15,6 +22,9 @@ class PolicyRsnConfig:
 
 
 class StagePlanner:
+    """
+    阶段规划器，管理策略共鸣的激活和调度。
+    """
     def __init__(self, n_agent, mcv) -> None:
         if AlgorithmConfig.use_policy_resonance:
             self.resonance_active = False

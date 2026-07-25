@@ -1,3 +1,7 @@
+# ============================================================
+# 模块: ppo.py
+# 用途: PPO 训练器（编队版）。
+# ============================================================
 import torch, math
 import torch.nn as nn
 import torch.nn.functional as F
@@ -10,6 +14,9 @@ from UTIL.tensor_ops import my_view, scatter_with_nan, sample_balance
 from config import GlobalConfig
 
 class TrajPoolSampler():
+    """
+    轨迹池采样器。
+    """
     def __init__(self, n_div, traj_pool, flag):
         self.n_pieces_batch_division = n_div
         self.num_batch = None
@@ -73,6 +80,9 @@ class TrajPoolSampler():
 
 
 class PPO():
+    """
+    PPO 训练器（编队版）。
+    """
     def __init__(self, policy_and_critic, ppo_config, mcv=None):
         self.policy_and_critic = policy_and_critic
         self.clip_param = ppo_config.clip_param

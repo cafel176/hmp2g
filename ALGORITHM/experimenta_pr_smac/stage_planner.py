@@ -1,3 +1,7 @@
+# ============================================================
+# 模块: stage_planner.py
+# 用途: 阶段规划器，管理策略共鸣的激活和调度。
+# ============================================================
 import math
 import numpy as np
 from .foundation import AlgorithmConfig
@@ -16,6 +20,9 @@ class PolicyRsnConfig:
     lockPrInOneBatch = False
 
 class StagePlanner:
+    """
+    阶段规划器。
+    """
     def __init__(self, n_agent, mcv) -> None:
         self.method = AlgorithmConfig.policy_resonance_method
         if self.method == 'legacy':

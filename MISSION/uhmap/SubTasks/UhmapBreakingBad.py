@@ -1,3 +1,7 @@
+"""
+模块：UhmapBreakingBad 子任务
+Breaking Bad 场景，支持大规模多智能体对抗。
+"""
 import json, os, subprocess, time, copy, re, inspect, os
 import numpy as np
 from UTIL.tensor_ops import my_view, repeat_at, distance_mat_between

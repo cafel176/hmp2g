@@ -1,3 +1,9 @@
+"""
+policies.py - SAC 策略定义
+
+定义 SAC 算法的策略网络（Actor 和 Critic）。
+"""
+
 from typing import Any, Dict, List, Optional, Tuple, Type, Union
 
 import gym

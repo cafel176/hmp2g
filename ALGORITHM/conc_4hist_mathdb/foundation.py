@@ -1,3 +1,10 @@
+# ============================================================
+# 模块: foundation.py
+# 用途: 强化学习算法基础框架，定义算法配置和训练流程。
+#       包含 AlgorithmConfig（可被 JSON 配置文件覆盖）和
+#       ReinforceAlgorithmFoundation（训练主循环、模型保存、
+#       轨迹管理等核心功能）。
+# ============================================================
 import os, time, torch, traceback
 import numpy as np
 from UTIL.colorful import *
@@ -65,6 +72,18 @@ class AlgorithmConfig:
     UseDivTree = True
 
 class ReinforceAlgorithmFoundation(object):
+    """
+    强化学习算法基础框架类。
+    管理策略网络、训练器、轨迹管理器，以及与环境的交互流程。
+    
+    关键属性:
+        n_agent: 智能体数量
+        n_thread: 并行环境线程数
+        policy: 策略网络 (Net)
+        trainer: PPO 训练器
+        batch_traj_manager: 批量轨迹管理器
+        shell_env: 环境交互封装
+    """
     def __init__(self, n_agent, n_thread, space, mcv=None, team=None):
         self.n_thread = n_thread
         self.n_agent = AlgorithmConfig.n_agent = n_agent
@@ -131,6 +150,17 @@ class ReinforceAlgorithmFoundation(object):
         self.disable_train = False
 
     def action_making(self, StateRecall, test_mode):
+        """
+        根据观测生成动作。在无梯度模式下运行策略网络，
+        并创建轨迹片段（traj_frag）用于后续训练。
+        
+        参数:
+            StateRecall: 状态记忆字典，包含 obs、threads_active_flag 等
+            test_mode: 是否为测试模式（测试时选择贪婪动作）
+        返回:
+            action: 生成的离散动作
+            StateRecall: 更新后的状态记忆字典（含 hook 回调）
+        """
         assert StateRecall['obs'] is not None, ('Make sure obs is ok')
 
         obs, threads_active_flag = StateRecall['obs'], StateRecall['threads_active_flag']
@@ -159,26 +189,39 @@ class ReinforceAlgorithmFoundation(object):
 
 
     def interact_with_env(self, StateRecall):
-        '''
-            Interfacing with marl, standard method that you must implement
-            (redirect to shell_env to help with history rolling)
-        '''
+        """
+        与 MARL 环境交互的标准接口方法。
+        （重定向到 shell_env 辅助历史滚动）
+        
+        参数:
+            StateRecall: 状态记忆字典
+        返回:
+            actions_list: 所有智能体的动作列表
+            StateRecall: 更新后的状态记忆字典
+        """
         return self.shell_env.interact_with_env(StateRecall)
 
 
     def interact_with_env_genuine(self, StateRecall):
-        '''
-            When shell_env finish the preparation, interact_with_env_genuine is called
-            (Determine whether or not to do a training routinue)
-        '''
+        """
+        shell_env 完成准备后调用的真实交互函数。
+        判断是否需要进行训练流程。
+        
+        参数:
+            StateRecall: 状态记忆字典
+        返回:
+            action: 生成的离散动作
+            StateRecall: 更新后的状态记忆字典
+        """
         if not StateRecall['Test-Flag'] and (not self.disable_train): self.train()  # when needed, train!
         return self.action_making(StateRecall, StateRecall['Test-Flag'])
 
 
     def train(self):
-        '''
-            Get event from hmp task runner, save model now!
-        '''
+        """
+        训练入口。当轨迹池累积足够样本时触发训练，
+        并处理运行时配置更新和 yita 参数调整。
+        """
         if self.batch_traj_manager.can_exec_training():
             # time to start a training routine
             self.batch_traj_manager.train_and_clear_traj_pool()
@@ -189,6 +232,13 @@ class ReinforceAlgorithmFoundation(object):
                 # self.policy.AT_div_tree.handle_update(self.batch_traj_manager.update_cnt)
 
     def _update_yita(self, update_cnt):
+        """
+        更新 yita 参数，随着训练推进逐渐增加探索率。
+        yita 从初始值线性增长到 0.75。
+        
+        参数:
+            update_cnt: 当前训练更新次数
+        """
         max_yita = 0.75
         yita_inc_per_update = max_yita/500
         AlgorithmConfig.yita += yita_inc_per_update
@@ -197,6 +247,11 @@ class ReinforceAlgorithmFoundation(object):
         print亮绿('AlgorithmConfig.yita update:', AlgorithmConfig.yita)
 
     def _process_input(self):
+        """
+        处理来自 cmd_io.txt 的运行时命令输入。
+        支持在训练过程中动态执行 Python 命令，
+        用于调试和配置热更新。
+        """
         if not os.path.exists(self.input_file_dir): return
 
         with open(self.input_file_dir, 'r', encoding='utf8') as f:
@@ -224,23 +279,31 @@ class ReinforceAlgorithmFoundation(object):
             f.writelines(cmdlines_writeback)
 
 
-    '''
-        Get event from hmp task runner, save model now!
-    '''
     def on_notify(self, message, **kargs):
+        """
+        接收来自 HMP 任务运行器的通知事件，保存模型。
+        
+        参数:
+            message: 通知消息
+            **kargs: 附加信息（将包含在模型文件名中）
+        """
         self.save_model(
             update_cnt=self.batch_traj_manager.update_cnt,
             info=str(kargs)
         )
 
-    '''
-        save model now!
-        save if triggered when:
-        1. Update_cnt = 50, 100, ...
-        2. Given info, indicating a hmp command
-        3. A flag file is detected, indicating a save command from human
-    '''
     def save_model(self, update_cnt, info=None):
+        """
+        保存模型。
+        触发条件:
+        1. update_cnt 为 50 的倍数
+        2. 接收到 HMP 命令 (info 非空)
+        3. 检测到 save_now 标志文件
+        
+        参数:
+            update_cnt: 当前更新次数
+            info: 附加信息（可选），将用于命名历史检查点
+        """
         logdir = GlobalConfig.logdir
         flag = '%s/save_now' % logdir
         if update_cnt % 50 == 0 or (info is not None) or os.path.exists(flag):
@@ -259,10 +322,17 @@ class ReinforceAlgorithmFoundation(object):
                 pass
             print绿('save_model fin')
 
-    ''' 
-        function to be called when reward is received
-    '''
     def commit_frag(self, f1, req_hook=True):
+        """
+        提交轨迹片段（前向部分，不含 reward）。
+        当奖励就绪后，通过返回的 hook 回调补充剩余数据。
+        
+        参数:
+            f1: 轨迹片段（obs, action, value, logprob 等）
+            req_hook: 是否需要 hook 回调
+        返回:
+            hook 函数或 None
+        """
         assert self._unfi_frag_ is None
         self._unfi_frag_ = f1
         self._check_data_hash()  # check data integraty
@@ -272,13 +342,15 @@ class ReinforceAlgorithmFoundation(object):
         else:
             return None
 
-    ''' 
-        hook is called when reward and next moment observation is ready,
-        now feed them into trajectory manager.
-        Rollout Processor 准备提交Rollout, 以下划线开头和结尾的键值需要对齐(self.n_thread, ...)
-        note that keys starting with _ must have shape (self.n_thread, ...), details see fn:mask_paused_env()
-    '''
     def rollout_frag_hook(self, new_frag):
+        """
+        Hook 回调函数：当奖励和下一时刻观测就绪后被调用。
+        将完整轨迹片段提交给轨迹管理器。
+        注意: 以下划线开头和结尾的键值需要对齐 (self.n_thread, ...)。
+        
+        参数:
+            new_frag: 新的轨迹片段（包含 reward, done, Terminal-Obs-Echo 等）
+        """
 
         # do data curruption check at beginning, this is important!
         self._check_data_curruption()
@@ -302,6 +374,14 @@ class ReinforceAlgorithmFoundation(object):
         self._unfi_frag_ = None
 
     def mask_paused_env(self, frag):
+        """
+        移除已暂停环境的轨迹数据，确保只有活跃环境的数据被处理。
+        
+        参数:
+            frag: 原始轨迹片段字典
+        返回:
+            过滤后的轨迹片段（仅包含活跃环境数据）
+        """
         running = ~frag['_SKIP_']
         if running.all():
             return frag
@@ -311,10 +391,14 @@ class ReinforceAlgorithmFoundation(object):
         return frag
 
     def _no_hook(self, new_frag):
+        """空的 hook 回调，测试模式下使用。"""
         return
 
-    # protect data from overwriting
     def _check_data_hash(self):
+        """
+        数据完整性检查：计算并存储轨迹片段各字段的哈希值，
+        防止后续数据被意外覆盖。
+        """
         if self.patience > 0:
             self.patience -= 1
             self.hash_db = {}
@@ -329,8 +413,11 @@ class ReinforceAlgorithmFoundation(object):
                 else:
                     self.hash_db[key] = __hash__(item)
 
-    # protect data from overwriting
     def _check_data_curruption(self):
+        """
+        数据损坏检查：对比存储的哈希值与当前数据，
+        确保轨迹片段在等待期间未被意外修改。
+        """
         if self.patience > 0:
             self.patience -= 1
             assert self._unfi_frag_ is not None

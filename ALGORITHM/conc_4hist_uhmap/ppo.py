@@ -1,3 +1,8 @@
+# ============================================================
+# 模块: ppo.py
+# 用途: PPO 训练器，包含轨迹采样器 TrajPoolSampler 和
+#       PPO 训练器（双裁剪损失、GAE 优势估计等）。
+# ============================================================
 import torch, math  # v
 import torch.nn as nn
 import torch.nn.functional as F
@@ -129,6 +134,10 @@ def est_check(x, y):
     return
 
 class PPO():
+    """
+    PPO (Proximal Policy Optimization) 训练器。
+    实现双裁剪 PPO 算法，支持 Actor 和 Critic 分开优化。
+    """
     def __init__(self, policy_and_critic, ppo_config, mcv=None):
         self.policy_and_critic = policy_and_critic
         self.clip_param = ppo_config.clip_param

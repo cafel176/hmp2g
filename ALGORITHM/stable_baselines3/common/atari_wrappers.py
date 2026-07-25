@@ -1,3 +1,9 @@
+"""
+atari_wrappers.py - Atari 环境包装器
+
+提供 Atari 环境的预处理和包装功能。
+"""
+
 import gym
 import numpy as np
 from gym import spaces

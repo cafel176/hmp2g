@@ -1,3 +1,7 @@
+"""
+模块：UhmapLargeScale 子任务配置
+定义大规模场景的智能体列表（激光车编队）。
+"""
 from UTIL.config_args import ChainVar, ChainVarSimple
 
 class SubTaskConfig():

@@ -1,3 +1,10 @@
+"""
+trajectory.py - 轨迹管理与 GAE 计算（hete_league_hn_fix 版本）
+
+实现完整的轨迹管理框架。
+hete_league_hn_fix 变体。
+"""
+
 # cython: language_level=3
 from config import GlobalConfig
 import numpy as np

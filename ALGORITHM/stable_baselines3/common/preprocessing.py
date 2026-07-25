@@ -1,3 +1,9 @@
+"""
+preprocessing.py - 观测预处理
+
+提供观测空间的预处理函数。
+"""
+
 import warnings
 from typing import Tuple
 

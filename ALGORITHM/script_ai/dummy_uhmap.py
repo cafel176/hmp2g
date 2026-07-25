@@ -1,3 +1,9 @@
+"""
+dummy_uhmap.py - UHMap 虚拟脚本 AI
+
+为 UHMap 环境提供虚拟脚本 AI 实现。
+"""
+
 import numpy as np
 from UTIL.tensor_ops import copy_clone
 from MISSION.uhmap.actset_lookup import encode_action_as_digits

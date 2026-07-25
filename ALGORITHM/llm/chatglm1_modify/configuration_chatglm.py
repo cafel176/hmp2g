@@ -1,4 +1,20 @@
-""" ChatGLM model configuration """
+"""
+ChatGLM model configuration — 配置文件
+
+继承 HuggingFace PretrainedConfig，定义 ChatGLM-6B 模型架构超参数。
+此文件中定义的所有参数均可通过 from_pretrained() 加载时自动读取。
+
+相对于官方 ChatGLM-6B 的改动（为了适应 RLHF 训练）:
+    1. 增加了 pre_seq_len / prefix_projection 参数
+       - 用于 P-Tuning v2 微调（Prefix Tuning）
+       - pre_seq_len: P-Tuning 的前缀虚拟 token 数量
+       - prefix_projection: 是否使用两层 MLP 编码前缀
+    2. 增加了 quantization_bit 参数
+       - 支持模型量化以减少显存占用
+       - 在 RLHF 训练中多个模型并行时用于节省显存
+    3. 设置 use_cache=False 作为默认值
+       - RL 训练中通过 prepare_inputs_for_generation 手动控制缓存
+"""
 
 from transformers.configuration_utils import PretrainedConfig
 from transformers.utils import logging
@@ -8,75 +24,46 @@ logger = logging.get_logger(__name__)
 
 class ChatGLMConfig(PretrainedConfig):
     r"""
-    This is the configuration class to store the configuration of a [`~ChatGLMModel`].
-    It is used to instantiate an ChatGLM model according to the specified arguments, defining the model
-    architecture. Instantiating a configuration with the defaults will yield a similar configuration to that of
-    the ChatGLM-6B [THUDM/ChatGLM-6B](https://huggingface.co/THUDM/chatglm-6b) architecture.
+    ChatGLM-6B 模型配置类。
 
-    Configuration objects inherit from  [`PretrainedConfig`] and can be used
-    to control the model outputs. Read the documentation from  [`PretrainedConfig`]
-    for more information.
+    用于存储 ChatGLMModel 的架构配置参数。使用默认参数可实例化
+    与 THUDM/ChatGLM-6B (HuggingFace) 相同架构的模型。
 
+    继承自 PretrainedConfig，支持 from_pretrained() / save_pretrained()。
 
-    Args:
-        vocab_size (`int`, *optional*, defaults to 150528):
-            Vocabulary size of the ChatGLM-6B model. Defines the number of different tokens that can be represented by the
-            `inputs_ids` passed when calling [`~ChatGLMModel`] or
-            [`~TFChatGLMModel`].
-        hidden_size (`int`, *optional*, defaults to 4096):
-            Dimension of the encoder layers and the pooler layer.
-        num_hidden_layers (`int`, *optional*, defaults to 28):
-            Number of hidden layers in the Transformer encoder.
-        num_attention_heads (`int`, *optional*, defaults to 32):
-            Number of attention heads for each attention layer in the Transformer encoder.
-        inner_hidden_size (`int`, *optional*, defaults to 16384):
-            Dimension of the "intermediate" (i.e., feed-forward) layer in the Transformer encoder.
-        max_sequence_length (`int`, *optional*, defaults to 512):
-            The maximum sequence length that this model might ever be used with.
-            Typically set this to something large just in case (e.g., 512 or 1024 or 2048).
-        layernorm_epsilon (`float`, *optional*, defaults to 1e-5):
-            The epsilon used by the layer normalization layers.
-        use_cache (`bool`, *optional*, defaults to `True`):
-            Whether the model should return the last key/values attentions (not used by all models).
-        Example:
-
-    ```python
-    >>> from configuration_chatglm import ChatGLMConfig
-    >>> from modeling_chatglm import ChatGLMModel
-
-    >>> # Initializing a ChatGLM-6B THUDM/ChatGLM-6B style configuration
-    >>> configuration = ChatGLMConfig()
-
-    >>> # Initializing a model from the THUDM/ChatGLM-6B style configuration
-    >>> model = ChatGLMModel(configuration)
-
-    >>> # Accessing the model configuration
-    >>> configuration = model.config
-    ```
-"""
+    关键架构参数:
+        - hidden_size=4096: 隐层维度
+        - num_layers=28: Transformer 层数
+        - num_attention_heads=32: 注意力头数
+        - inner_hidden_size=16384: FFN 内部维度 (4x hidden_size)
+        - vocab_size=150528: 词表大小 (包含 image token)
+        - position_encoding_2d=True: 使用二维位置编码（位置编码+块内位置）
+        - max_sequence_length=2048: 最大序列长度
+    """
     model_type = "chatglm"
 
     def __init__(
             self,
-            vocab_size=150528,
-            hidden_size=4096,
-            num_layers=28,
-            num_attention_heads=32,
-            layernorm_epsilon=1e-5,
-            use_cache=False,
-            bos_token_id=150004,
-            eos_token_id=150005,
-            mask_token_id=150000,
-            gmask_token_id=150001,
-            pad_token_id=0,
-            max_sequence_length=2048,
-            inner_hidden_size=16384,
-            position_encoding_2d=True,
-            quantization_bit=0,
-            pre_seq_len=None,
-            prefix_projection=False,
+            vocab_size=150528,              # 词表大小（包含 20000 个 image token）
+            hidden_size=4096,                # Transformer 隐层维度
+            num_layers=28,                   # Transformer 层数
+            num_attention_heads=32,          # 注意力头数
+            layernorm_epsilon=1e-5,          # LayerNorm epsilon
+            use_cache=False,                 # 是否使用 KV cache（默认为 False）
+            bos_token_id=150004,             # 序列开始 token ID
+            eos_token_id=150005,             # 序列结束 token ID
+            mask_token_id=150000,            # [MASK] token ID
+            gmask_token_id=150001,           # [gMASK] token ID（全局 MASK）
+            pad_token_id=0,                  # Padding token ID
+            max_sequence_length=2048,        # 最大序列长度
+            inner_hidden_size=16384,         # FFN 中间层维度（4x hidden_size）
+            position_encoding_2d=True,       # 是否使用 2D 位置编码
+            quantization_bit=0,              # 量化位数（0=不量化, 4=Int4, 8=Int8）
+            pre_seq_len=None,                # P-Tuning v2 前缀序列长度
+            prefix_projection=False,         # P-Tuning v2 是否使用 MLP 投影
             **kwargs
     ):
+        # 保存模型架构参数（这些参数定义了网络结构）
         self.num_layers = num_layers
         self.vocab_size = vocab_size
         self.hidden_size = hidden_size
@@ -85,19 +72,27 @@ class ChatGLMConfig(PretrainedConfig):
         self.layernorm_epsilon = layernorm_epsilon
         self.inner_hidden_size = inner_hidden_size
         self.use_cache = use_cache
+
+        # 特殊 token ID
         self.bos_token_id = bos_token_id
         self.eos_token_id = eos_token_id
         self.pad_token_id = pad_token_id
         self.mask_token_id = mask_token_id
         self.gmask_token_id = gmask_token_id
+
+        # 位置编码与量化
         self.position_encoding_2d = position_encoding_2d
         self.quantization_bit = quantization_bit
+
+        # P-Tuning v2 参数（RLHF 训练中未使用，保留兼容性）
         self.pre_seq_len = pre_seq_len
         self.prefix_projection = prefix_projection
 
+        # 调用父类构造函数，传递特殊 token ID
         super().__init__(
             pad_token_id=pad_token_id,
             bos_token_id=bos_token_id,
             eos_token_id=eos_token_id,
             **kwargs
         )
+

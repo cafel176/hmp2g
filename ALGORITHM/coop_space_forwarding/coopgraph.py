@@ -1,3 +1,7 @@
+# ============================================================
+# 模块: coopgraph.py
+# 用途: 协同图网络，管理智能体间的消息传递和图结构。
+# ============================================================
 from .reinforce_foundation import CoopAlgConfig
 from UTIL.colorful import *
 from .my_utils import copy_clone, my_view, add_onehot_id_at_last_dim, add_obs_container_subject
@@ -6,6 +10,9 @@ import numpy as np
 import pickle, os
 
 class CoopGraph(object):
+    """
+    协同图网络，管理智能体间的消息传递和图结构。
+    """
     def __init__(self, n_agent, n_thread, 
                     n_entity=0, 
                     load_checkpoint=False, 

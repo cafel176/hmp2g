@@ -1,3 +1,9 @@
+"""
+net.py - PPO 多智能体策略网络（ppo_ma 版本）
+
+ppo_ma 算法的 Actor 和 Critic 网络定义。
+"""
+
 import torch, math, copy
 import numpy as np
 import torch.nn as nn

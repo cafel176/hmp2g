@@ -1,3 +1,8 @@
+"""
+强化学习算法基础模块（conc_4hist 版本）
+定义 AlgorithmConfig（算法配置）和 ReinforceAlgorithmFoundation（强化学习算法基础框架）。
+在 conc 基础上增加 4 帧历史观测支持。
+"""
 import os, time, torch
 import numpy as np
 from UTIL.colorful import *

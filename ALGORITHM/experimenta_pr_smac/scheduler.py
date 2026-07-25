@@ -1,6 +1,13 @@
+# ============================================================
+# 模块: scheduler.py
+# 用途: 反馈式策略共鸣调度器。
+# ============================================================
 import numpy as np
 # code changed from site-packages/torch/optim/lr_scheduler.py
 class FeedBackPolicyResonance:
+    """
+    反馈式策略共鸣调度器。
+    """
     def __init__(self, mcv) -> None:
         self.last_epoch = 0
         self.best = -np.inf

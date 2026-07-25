@@ -1,3 +1,13 @@
+"""
+net.py - 策略网络与评论家网络定义（hete_league_forward 版本）
+
+定义了 Actor 和 Critic 网络结构：
+1. Net: Actor 网络，使用 HyperNet 处理异构特征
+2. NetCentralCritic: 中央评论家网络，使用 HyperNet
+
+与 hete_league 版本的区别：引入 HyperNet 处理异构智能体特征。
+"""
+
 import torch, math, copy
 import numpy as np
 import torch.nn as nn
@@ -19,6 +29,18 @@ from ALGORITHM.common.hyper_net import HyperNet
     network initialize
 """
 class Net(nn.Module):
+    """
+    Actor 策略网络（hete_league_forward 版本）
+
+    网络结构：
+    1. obs_encoder: 观测编码器（两层 MLP）
+    2. attention_layer: 自注意力层
+    3. reducer: 特征降维
+    4. hyper_net: HyperNet 处理异构特征
+    5. policy_head: 策略头
+
+    与 hete_league 版本的区别：使用 HyperNet 替代简单特征拼接。
+    """
     def __init__(self, rawob_dim, n_action, **kwargs):
         super().__init__()
         self.update_cnt = nn.Parameter(
@@ -62,6 +84,27 @@ class Net(nn.Module):
         return self._act(*args, **kargs, eval_mode=True)
 
     def _act(self, obs=None, test_mode=None, eval_mode=False, eval_actions=None, avail_act=None, agent_ids=None, eprsn=None, obs_hfeature=None):
+        """
+        策略网络前向传播
+
+        处理流程：
+        1. 检测死亡智能体（观测全为 NaN）
+        2. 可选观测归一化
+        3. 共享编码器 -> 注意力层 -> reducer -> HyperNet -> 策略头
+
+        参数:
+            obs: 观测 [batch, n_entity, dim]
+            test_mode: 测试模式标志
+            eval_mode: 评估模式
+            eval_actions: 评估时使用的动作
+            avail_act: 可用动作掩码
+            agent_ids: 智能体 ID
+            eprsn: 共振标志
+            obs_hfeature: HyperNet 输入特征
+
+        返回:
+            (act, 'vph', actLogProbs) 或评估模式下的完整元组
+        """
         assert (self.ready_to_go)
         mask_dead = torch.isnan(obs).any(-1)    # find dead agents
         
@@ -137,6 +180,12 @@ class Net(nn.Module):
 
 
 class NetCentralCritic(nn.Module):
+    """
+    中央评论家网络（hete_league_forward 版本）
+
+    与 Actor 共享观测编码器，使用 HyperNet 处理异构特征，
+    包含独立的评论家编码器和价值头。
+    """
     def __init__(self, rawob_dim, n_action, **kwargs):
         super().__init__()
         self.update_cnt = nn.Parameter(

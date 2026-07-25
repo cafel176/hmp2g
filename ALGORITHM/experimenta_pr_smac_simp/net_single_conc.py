@@ -1,3 +1,7 @@
+# ============================================================
+# 模块: net_single_conc.py
+# 用途: 单通道 Concentration 策略网络。
+# ============================================================
 import math
 import torch,time,random
 import torch.nn as nn
@@ -146,6 +150,9 @@ class Extraction_Module(nn.Module): # merge by MLP version
     network initialize
 """
 class Net(nn.Module):
+    """
+    单通道 Concentration 策略网络。
+    """
     def __init__(self, 
                 rawob_dim,
                 state_dim,

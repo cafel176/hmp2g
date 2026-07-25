@@ -1,3 +1,7 @@
+"""
+模块：UhmapLargeScale 子任务
+大规模对抗场景，大量激光车编队对抗。
+"""
 import json, copy, re, inspect, os
 import numpy as np
 from UTIL.tensor_ops import my_view, repeat_at

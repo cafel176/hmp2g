@@ -1,7 +1,12 @@
+"""
+模块：动作查找表与智能体属性映射（actset_lookup）
+包含：RL 动作索引到 UE 动作字符串的映射、动作编码/解码函数、
+智能体属性 JSON 键映射、智能体默认属性、帧率精度检查。
+"""
 import numpy as np
 
 # # # # # # # # # # # # # # # # # # # # # # #
-# # # # # Part 1, interface for RL # # # # # 
+# # # # # Part 1, interface for RL # # # # #
 # # # # # # # # # # # # # # # # # # # # # # #
 
 dictionary_items = [
@@ -18,7 +23,7 @@ dictionary_items = [
     'ActionSet2::SpecificAttacking;T1-2',   # 10
     'ActionSet2::SpecificAttacking;T1-3',   # 11
     'ActionSet2::SpecificAttacking;T1-4',   # 12
-    
+
     'ActionSet2::SpecificAttacking;T0-0',   # 13
     'ActionSet2::SpecificAttacking;T0-1',   # 14
     'ActionSet2::SpecificAttacking;T0-2',   # 15
@@ -30,9 +35,9 @@ dictionary_items = [
     'ActionSet2::PatrolMoving;Dir-X'    ,
     'ActionSet2::PatrolMoving;Dir-Y'    ,
 
-    'ActionSet2::Idle;AsFarAsPossible',  
-    'ActionSet2::Idle;StayWhenTargetInRange',  
-    'ActionSet2::Idle;StayWhenTargetInHalfRange' ,  
+    'ActionSet2::Idle;AsFarAsPossible',
+    'ActionSet2::Idle;StayWhenTargetInRange',
+    'ActionSet2::Idle;StayWhenTargetInHalfRange' ,
 ]
 
 dictionary_n_actions = len(dictionary_items)
@@ -46,7 +51,7 @@ act2digit_dictionary = {
 }
 
 # # # # # # # # # # # # # # # # # # # # # # #
-# # # # # Part 2, translate actions # # # # # 
+# # # # # Part 2, translate actions # # # # #
 # # # # # # # # # # # # # # # # # # # # # # #
 
 agent_json2local_attrs = [
@@ -66,29 +71,41 @@ agent_json2local_attrs = [
 ]
 
 
-    # 'ActionSet2::Idle;AsFarAsPossible',  
-    # 'ActionSet2::Idle;StayWhenTargetInRange',  
-    # 'ActionSet2::Idle;StayWhenTargetInHalfRange' ,  
+    # 'ActionSet2::Idle;AsFarAsPossible',
+    # 'ActionSet2::Idle;StayWhenTargetInRange',
+    # 'ActionSet2::Idle;StayWhenTargetInHalfRange' ,
 
 def encode_action_as_digits(main_cmd, sub_cmd, x=None, y=None, z=None, UID=None, T=None, T_index=None):
+    """将高层动作参数编码为数字数组。
+    
+    Args:
+        main_cmd: 主命令（Idle/SpecificMoving/PatrolMoving/SpecificAttacking）
+        sub_cmd: 子命令（方向/姿态等）
+        x, y, z: 目标坐标
+        UID: 目标智能体 UID
+        T, T_index: 目标队伍和索引
+    
+    Returns:
+        8 维数字编码数组
+    """
     main_cmd_encoder = {
-        "Idle"                  : 0, 
-        "SpecificMoving"        : 1, 
-        "PatrolMoving"          : 2, 
-        "SpecificAttacking"     : 3, 
-        "N/A"                   : 4, 
+        "Idle"                  : 0,
+        "SpecificMoving"        : 1,
+        "PatrolMoving"          : 2,
+        "SpecificAttacking"     : 3,
+        "N/A"                   : 4,
     }
     sub_cmd_encoder = {
-        "DynamicGuard"              : 0 , 
-        "StaticAlert"               : 1 , 
-        "AggressivePersue"          : 2 , 
-        "SpecificAttacking"         : 3 , 
-        "AsFarAsPossible"           : 4 , 
-        "StayWhenTargetInRange"     : 5 , 
-        "StayWhenTargetInHalfRange" : 6 , 
-        "N/A"                       : 7 , 
-        'Dir+X'                     : 8 , 
-        'Dir+X+Y'                   : 9 , 
+        "DynamicGuard"              : 0 ,
+        "StaticAlert"               : 1 ,
+        "AggressivePersue"          : 2 ,
+        "SpecificAttacking"         : 3 ,
+        "AsFarAsPossible"           : 4 ,
+        "StayWhenTargetInRange"     : 5 ,
+        "StayWhenTargetInHalfRange" : 6 ,
+        "N/A"                       : 7 ,
+        'Dir+X'                     : 8 ,
+        'Dir+X+Y'                   : 9 ,
         'Dir+Y'                     : 10,
         'Dir-X+Y'                   : 11,
         'Dir-X'                     : 12,
@@ -109,24 +126,25 @@ def encode_action_as_digits(main_cmd, sub_cmd, x=None, y=None, z=None, UID=None,
 
 
 def decode_action_as_string(digits):
+    """将数字编码数组解码为动作字符串。"""
     main_cmd_decoder = {
-        0 :"Idle"                , 
-        1 :"SpecificMoving"      , 
-        2 :"PatrolMoving"        , 
-        3 :"SpecificAttacking"   , 
-        4 :"N/A"                 , 
+        0 :"Idle"                ,
+        1 :"SpecificMoving"      ,
+        2 :"PatrolMoving"        ,
+        3 :"SpecificAttacking"   ,
+        4 :"N/A"                 ,
     }
     sub_cmd_decoder =  {
-        0  : "DynamicGuard"              , 
-        1  : "StaticAlert"               , 
-        2  : "AggressivePersue"          , 
-        3  : "SpecificAttacking"         , 
-        4  : "AsFarAsPossible"           , 
-        5  : "StayWhenTargetInRange"     , 
-        6  : "StayWhenTargetInHalfRange" , 
-        7  : "N/A"                       , 
-        8  : 'Dir+X'                     , 
-        9  : 'Dir+X+Y'                   , 
+        0  : "DynamicGuard"              ,
+        1  : "StaticAlert"               ,
+        2  : "AggressivePersue"          ,
+        3  : "SpecificAttacking"         ,
+        4  : "AsFarAsPossible"           ,
+        5  : "StayWhenTargetInRange"     ,
+        6  : "StayWhenTargetInHalfRange" ,
+        7  : "N/A"                       ,
+        8  : 'Dir+X'                     ,
+        9  : 'Dir+X+Y'                   ,
         10 : 'Dir+Y'                     ,
         11 : 'Dir-X+Y'                   ,
         12 : 'Dir-X'                     ,
@@ -157,8 +175,6 @@ def decode_action_as_string(digits):
         else:
             res = 'ActionSet2::PatrolMoving;%s'%sub_cmd
     elif main_cmd == "SpecificAttacking":
-        # 'ActionSet2::SpecificAttacking;T1-3',
-        # 'ActionSet2::SpecificAttacking;UID-4',
         assert sub_cmd == 'N/A', '指令错误无法解析'
         if UID is not None:
             res = 'ActionSet2::SpecificAttacking;UID-%d'%UID
@@ -178,7 +194,7 @@ def decode_action_as_string(digits):
 
 AgentPropertyDefaults = {
     'ClassName': 'RLA_CAR',     # FString ClassName = "";
-    'DebugAgent': False,     
+    'DebugAgent': False,
     'AgentTeam': 0,             # int AgentTeam = 0;
     'IndexInTeam': 0,           # int IndexInTeam = 0;
     'UID': 0,                   # int UID = 0;
@@ -209,85 +225,12 @@ AgentPropertyDefaults = {
 # # # # # # # # # # # # # # # # # # # # # # #
 # Check whether a number can be represented precisely by a float
 def binary_friendly(x):
+    """检查数字是否能被 float16 精确表示。
+    
+    用于验证帧率参数不会因浮点精度引发蝴蝶效应。
+    """
     y_f16 = np.array(x, dtype=np.float16)
     y_f64 = np.array(x, dtype=np.float64)
     t = y_f64 - y_f16
     assert t.dtype == np.float64
     return (t==0)
-
-
-# '''
-# <Agent>T0-5<UID>5<Event>Destroyed 
-# <Agent>T1-6<UID>16<Event>Destroyed 
-# <Agent>T0-4<UID>4<Event>Destroyed 
-# <Agent>T0-2<UID>2<Event>Destroyed 
-# <Agent>T1-7<UID>17<Event>Destroyed 
-# <Agent>T1-1<UID>11<Event>Destroyed 
-# <Agent>T0-8<UID>8<Event>Destroyed 
-# <Agent>T0-7<UID>7<Event>Destroyed 
-# <Agent>T1-3<UID>13<Event>Destroyed
-# <Agent>T0-9<UID>9<Event>Destroyed
-# <Agent>T0-6<UID>6<Event>Destroyed
-# <Agent>T0-0<UID>0<Event>Destroyed
-# <Agent>T1-2<UID>12<Event>Destroyed
-# <Agent>T0-1<UID>1<Event>Destroyed
-# <Agent>T0-3<UID>3<Event>Destroyed
-# <Event>EndEpisode<EndReason><AllRLAgentDown>Lose<WinTeam>1
-# '''
-
-
-
-
-
-################## ########################## ########################
-################## ########################## ########################
-################## ########################## ########################
-################## single digit encode, not used ########################
-# h_map_center = (-7290.0, 6010.0)
-# h_grid_size = 400
-# v_ground = 340
-# v_grid_size = 1000
-
-# x_arr = np.array([h_map_center[0]+v_grid_size*i for i in range(-20, 20)])   # 0~39, 40, 1
-# y_arr = np.array([h_map_center[1]+v_grid_size*i for i in range(-20, 20)])   # 0~39, 40, 40
-# z_arr = np.array([v_ground+v_grid_size*i for i in range(4)])                # 0~3,  4,  1600
-# # offset                                                                    # 0~1,  2,  6400
-
-
-# # output $y \in [1000, 12800]$
-# def _2digit(main_cmd, x, y, z):
-#     z_logit = np.argmin(np.abs(z - z_arr))
-#     x_logit = np.argmin(np.abs(x - x_arr))
-#     y_logit = np.argmin(np.abs(y - y_arr))
-#     if main_cmd=='SpecificMoving': cmd_logit = 0
-#     elif main_cmd=='PatrolMoving': cmd_logit = 1
-#     ls_mod = [1,40,1600,6400]
-#     offset = 1000
-#     x = np.array([x_logit, y_logit, z_logit, cmd_logit])
-#     print(x)
-#     y = np.dot(x, ls_mod)+offset
-#     return y
-
-# def _2coordinate(x):
-#     offset = 1000
-#     ls_mod = [1,40,1600,6400]
-#     x = x - offset
-#     res = []
-#     for mod in reversed(ls_mod):
-#         tmp = x // mod
-#         x = x - tmp*mod
-#         res.append(tmp)
-#     res = list(reversed(res))
-#     x_logit, y_logit, z_logit, cmd_logit = res
-#     if    cmd_logit == 0 : main_cmd ='SpecificMoving'
-#     elif  cmd_logit == 1 : main_cmd ='PatrolMoving'  
-#     x = x_arr[x_logit]
-#     y = y_arr[y_logit]
-#     z = z_arr[z_logit]
-#     print(main_cmd, x, y, z)
-#     return main_cmd, x, y, z
-################## ########################## ########################
-################## ########################## ########################
-################## ########################## ########################
-
-    

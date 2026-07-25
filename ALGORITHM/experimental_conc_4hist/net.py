@@ -1,3 +1,7 @@
+# ============================================================
+# 模块: net.py
+# 用途: 策略网络（实验性 4历史版），使用 Concentration 注意力模块。
+# ============================================================
 import torch,time,random
 import numpy as np
 import torch.nn as nn
@@ -17,6 +21,9 @@ from UTIL.tensor_ops import repeat_at, Args2tensor_Return2numpy, Args2tensor, __
     network initialize
 """
 class Net(Logit2Act, nn.Module):
+    """
+    主策略网络（实验性 4历史版）。
+    """
     def __init__(self,
                 rawob_dim,
                 state_dim,

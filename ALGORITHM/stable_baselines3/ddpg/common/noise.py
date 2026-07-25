@@ -1,3 +1,9 @@
+"""
+noise.py - DDPG 噪声生成
+
+为 DDPG 算法提供的探索噪声生成器。
+"""
+
 import copy
 from abc import ABC, abstractmethod
 from typing import Iterable, List, Optional

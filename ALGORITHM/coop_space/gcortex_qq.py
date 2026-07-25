@@ -1,3 +1,7 @@
+# ============================================================
+# 模块: gcortex_qq.py
+# 用途: GraphCortex_QQ 图神经网络编码器（Query-Query 版本）。
+# ============================================================
 import math
 import torch
 import torch.nn as nn

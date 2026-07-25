@@ -1,3 +1,9 @@
+# ============================================================
+# 模块: net_small.py
+# 用途: 轻量级策略网络（无 Concentration 模块），
+#       使用简单 MLP + 自注意力作为 Actor-Critic 架构，
+#       支持策略共鸣 (Policy Resonance) 和 BAL 价值头。
+# ============================================================
 import torch, math, copy
 import numpy as np
 import torch.nn as nn

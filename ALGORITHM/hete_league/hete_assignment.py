@@ -1,9 +1,36 @@
+"""
+hete_assignment.py - 异构智能体网络分配模块
+
+负责在环境重置时为每个智能体分配策略网络子网。
+支持两种分配机制：
+1. random_group: 根据智能体类型随机分组，每组使用不同子网
+2. select_nets_for_shellenv: 为 ShellEnv 选择活动网络
+"""
+
 import copy
 import numpy as np
 from UTIL.tensor_ops import my_view, __hash__, repeat_at, gather_righthand
 from .foundation import AlgorithmConfig
 
 def random_group(policy, n_thread, hete_type, n_hete_types, n_group, selected_tps):
+    """
+    随机分组分配：为每种智能体类型随机选择策略子网
+
+    基于 checkpoint 的胜率进行概率选择，高胜率子网更可能被选中。
+    但被选中的类型（selected_tps）固定分配到 frontend (group=0)。
+
+    参数:
+        policy: HeteNet 策略网络，提供 random_select 方法
+        n_thread: 线程数（并行环境数）
+        hete_type: 智能体类型数组
+        n_hete_types: 异构类型总数
+        n_group: 组数（子网数量）
+        selected_tps: 每个线程选中的类型（固定使用 frontend）
+
+    返回:
+        res: 每个智能体的分组分配结果
+        gp_sel_summary: 分组选择摘要
+    """
     n_agent = hete_type.shape[-1]
     res = np.zeros(shape=(n_thread, n_agent), dtype=int)
     gp_sel_summary = []
@@ -34,6 +61,24 @@ def random_group(policy, n_thread, hete_type, n_hete_types, n_group, selected_tp
 
 # 在每次环境重置时
 def select_nets_for_shellenv(n_types, policy, hete_type_list, n_thread, n_gp, testing):
+    """
+    为 ShellEnv 选择活动网络
+
+    在每次环境重置时，为每个线程的智能体选择要使用的策略子网。
+    选择过程结合了随机类型选择和基于胜率的分组选择。
+
+    参数:
+        n_types: 异构类型数
+        policy: HeteNet 策略网络
+        hete_type_list: 智能体类型列表
+        n_thread: 线程数
+        n_gp: 组数（placeholder 数量）
+        testing: 是否测试模式（测试模式使用所有类型）
+
+    返回:
+        selected_nets: 每个智能体选中的子网索引
+        gp_sel_summary: 分组选择摘要
+    """
     # choose one hete type
     n_alive_frontend = AlgorithmConfig.hete_n_alive_frontend
 

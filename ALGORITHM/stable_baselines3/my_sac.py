@@ -1,3 +1,9 @@
+"""
+my_sac.py - 自定义 SAC 实现
+
+在 SB3 SAC 基础上进行自定义修改的版本。
+"""
+
 import numpy as np
 import stable_baselines3
 import torch

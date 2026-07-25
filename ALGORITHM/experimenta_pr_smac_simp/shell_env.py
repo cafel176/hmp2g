@@ -1,9 +1,16 @@
+# ============================================================
+# 模块: shell_env.py
+# 用途: 环境交互封装层（conc 版）。
+# ============================================================
 import numpy as np
 from UTIL.colorful import *
 from UTIL.tensor_ops import my_view, __hash__, repeat_at, np_one_hot
 from .cython_func import roll_hisory
 
 class ShellEnvWrapper(object):
+    """
+    环境交互封装层（conc 版）。
+    """
     def __init__(self, n_agent, n_thread, space, mcv, rl_functional, alg_config, ScenarioConfig):
         self.n_agent = n_agent
         self.n_thread = n_thread

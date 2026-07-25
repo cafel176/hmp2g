@@ -1,3 +1,9 @@
+"""
+my_dqn.py - 自定义 DQN 实现
+
+在 SB3 DQN 基础上进行自定义修改的版本。
+"""
+
 import numpy as np
 import stable_baselines3
 import torch

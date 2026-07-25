@@ -1,3 +1,9 @@
+"""
+policies.py - TD3 策略定义
+
+定义 TD3 算法的策略网络。
+"""
+
 from typing import Any, Dict, List, Optional, Type, Union
 
 import gym

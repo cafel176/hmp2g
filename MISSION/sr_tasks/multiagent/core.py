@@ -1,7 +1,13 @@
+"""
+模块：多智能体核心物理引擎（core）
+定义了 EntityState、AgentState、Action、Entity、Landmark、Agent 和 World 类。
+实现了物理模拟（力、碰撞、阻尼、积分）和智能体状态更新。
+"""
 import numpy as np
 
 # physical/external base state of all entites
 class EntityState(object):
+    """实体状态基类，包含位置和速度信息。"""
     def __init__(self):
         # physical position
         self.p_pos = None
@@ -13,6 +19,7 @@ class EntityState(object):
         self.previous_vel = None
 # state of agents (including communication and internal/mental state)
 class AgentState(EntityState):
+    """智能体状态，继承自 EntityState，增加了通信状态。"""
     def __init__(self):
         super(AgentState, self).__init__()
         # communication utterance
@@ -20,6 +27,7 @@ class AgentState(EntityState):
 
 # action of the agent
 class Action(object):
+    """智能体动作，包含物理动作 u 和通信动作 c。"""
     def __init__(self):
         # physical action
         self.u = None
@@ -28,6 +36,7 @@ class Action(object):
 
 # properties and state of physical world entity
 class Entity(object):
+    """物理世界实体的基类。"""
     def __init__(self):
         # name 
         self.name = ''
@@ -55,12 +64,17 @@ class Entity(object):
 
 # properties of landmark entities
 class Landmark(Entity):
+    """地标实体，继承自 Entity，是场景中的静态标记物。"""
      def __init__(self):
         super(Landmark, self).__init__()
         self.size = 0.05
 
 # properties of agent entities
 class Agent(Entity):
+    """智能体实体，继承自 Entity。
+    
+    增加属性：可移动性、通信能力、观测能力、噪声控制、动作回调等。
+    """
     def __init__(self, iden=None):
         super(Agent, self).__init__()
         # agents are movable by default
@@ -87,6 +101,13 @@ class Agent(Entity):
 
 # multi-agent world
 class World(object):
+    """多智能体世界主类。
+    
+    管理所有智能体和地标，负责：
+    1. 物理步进：力计算 → 碰撞响应 → 积分更新
+    2. 智能体状态更新（通信状态）
+    3. 提供各类智能体筛选属性
+    """
     def __init__(self):
         # list of agents and entities (can change at execution-time!)
         self.agents = []
@@ -125,6 +146,15 @@ class World(object):
 
     # update state of the world
     def step(self):
+        """执行一步世界更新。
+        
+        流程：
+        1. 执行脚本化智能体的动作回调
+        2. 收集动作力
+        3. 应用环境力（碰撞）
+        4. 积分更新物理状态
+        5. 更新智能体通信状态
+        """
         # set actions for scripted agents 
         for agent in self.scripted_agents:
             agent.action = agent.action_callback(agent, self)
@@ -143,6 +173,7 @@ class World(object):
 
     # gather agent action forces
     def apply_action_force(self, p_force):
+        """收集智能体的动作力（包含噪声）。"""
         # set applied forces
         for i,agent in enumerate(self.agents):
             if agent.movable:
@@ -152,6 +183,7 @@ class World(object):
 
     # gather physical forces acting on entities
     def apply_environment_force(self, p_force):
+        """收集环境力（实体间的碰撞响应）。"""
         # simple (but inefficient) collision response
         for a,entity_a in enumerate(self.entities):
             for b,entity_b in enumerate(self.entities):
@@ -167,6 +199,7 @@ class World(object):
 
     # integrate physical state
     def integrate_state(self, p_force):
+        """积分更新所有实体的物理状态（位置、速度）。"""
         for i,entity in enumerate(self.entities):
             if not entity.movable: continue
             entity.state.previous_vel = entity.state.p_vel.copy()
@@ -182,6 +215,7 @@ class World(object):
             entity.state.p_pos += entity.state.p_vel * self.dt
 
     def update_agent_state(self, agent):
+        """更新智能体的通信状态。"""
         # set communication state (directly for now)
         if agent.silent:
             agent.state.c = np.zeros(self.dim_c)
@@ -191,6 +225,10 @@ class World(object):
 
     # get collision forces for any contact between two entities
     def get_collision_force(self, entity_a, entity_b):
+        """计算两个实体之间的碰撞力。
+        
+        使用 softmax 穿透函数使碰撞力平滑过渡。
+        """
         if (not entity_a.collide) or (not entity_b.collide):
             return [None, None] # not a collider
         if (entity_a is entity_b):

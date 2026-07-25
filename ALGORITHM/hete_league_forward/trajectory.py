@@ -1,3 +1,13 @@
+"""
+trajectory.py - 轨迹管理与 GAE 计算（hete_league_forward 版本）
+
+实现完整的轨迹管理框架，支持：
+1. 轨迹记录与存储
+2. 轨迹池管理
+3. GAE 优势计算
+4. 奖励前推机制
+"""
+
 # cython: language_level=3
 from config import GlobalConfig
 import numpy as np

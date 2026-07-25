@@ -1,3 +1,9 @@
+"""
+dummy_vec_env.py - 虚拟向量化环境
+
+实现基于单进程的虚拟向量化环境。
+"""
+
 from collections import OrderedDict
 from copy import deepcopy
 from typing import Any, Callable, List, Optional, Sequence, Type, Union

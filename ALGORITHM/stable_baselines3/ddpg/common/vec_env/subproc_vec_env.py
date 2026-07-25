@@ -1,3 +1,9 @@
+"""
+subproc_vec_env.py - 子进程向量化环境
+
+实现基于多进程的向量化环境，支持并行环境交互。
+"""
+
 import multiprocessing as mp
 from collections import OrderedDict
 from typing import Any, Callable, List, Optional, Sequence, Tuple, Type, Union

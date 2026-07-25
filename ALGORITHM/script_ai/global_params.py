@@ -1,3 +1,9 @@
+"""
+global_params.py - 脚本 AI 全局参数
+
+定义脚本 AI 使用的全局参数，如撤退阈值、关键点位等。
+"""
+
 # # expel dist
 # DRIVE_AWAY_DIST = 1.2
 #

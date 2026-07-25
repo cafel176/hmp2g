@@ -1,3 +1,8 @@
+# ============================================================
+# 模块: shell_env.py
+# 用途: 环境交互封装层（uhmap 版），支持动作格式转换
+#       (ActionConvertLegacy)、观测预处理和历史实体缓冲。
+# ============================================================
 import numpy as np
 from config import GlobalConfig
 from UTIL.colorful import *
@@ -6,6 +11,10 @@ from MISSION.uhmap.actset_lookup import encode_action_as_digits
 from .cython_func import roll_hisory
 
 class ActionConvertLegacy():
+    """
+    动作格式转换器（uhmap 版）。
+    将离散动作索引映射为环境可执行的详细动作参数。
+    """
 
     # (main_cmd, sub_cmd, x=None, y=None, z=None, UID=None, T=None, T_index=None)
     dictionary_args = [

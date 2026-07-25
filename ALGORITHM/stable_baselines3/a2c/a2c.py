@@ -1,3 +1,9 @@
+"""
+a2c.py - A2C 算法实现
+
+Advantage Actor-Critic (A2C) 算法。
+"""
+
 from typing import Any, Dict, Optional, Type, Union
 
 import torch as th

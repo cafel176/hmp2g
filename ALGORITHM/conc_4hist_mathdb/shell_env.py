@@ -1,3 +1,8 @@
+# ============================================================
+# 模块: shell_env.py
+# 用途: 环境交互封装层，负责观测预处理、历史实体缓冲、
+#       以及与环境主循环的接口对接。
+# ============================================================
 import numpy as np
 from UTIL.colorful import *
 from UTIL.tensor_ops import my_view, __hash__, repeat_at
@@ -7,6 +12,16 @@ from .cython_func import roll_hisory
 
 
 class ShellEnvWrapper(object):
+    """
+    环境交互封装器。
+    处理观测的实体化转换、历史实体滚动缓冲、FixDoR 随机种子初始化等。
+    
+    关键属性:
+        n_agent: 智能体数量
+        n_thread: 并行环境线程数
+        core_dim: 观测核心维度
+        n_entity_placeholder: 实体占位符数量
+    """
     def __init__(self, n_agent, n_thread, space, mcv, RL_functional, alg_config, ScenarioConfig):
         self.n_agent = n_agent
         self.n_thread = n_thread
@@ -31,6 +46,17 @@ class ShellEnvWrapper(object):
         self.cold_start = True
 
     def interact_with_env(self, State_Recall):
+        """
+        与环境交互的主函数。
+        处理观测实体化、历史缓冲、FixMax 初始化，
+        并调用 RL_functional 生成动作。
+        
+        参数:
+            State_Recall: 状态记忆字典
+        返回:
+            actions_list: 所有智能体的动作列表，形状为 (n_agent, n_thread)
+            State_Recall: 更新后的状态记忆字典
+        """
         obs = State_Recall['Latest-Obs']
         if not self.ScenarioConfig.EntityOriented:    # 如果环境观测非EntityOriented，可以额外创生一个维度，具体细节需要斟酌
             obs = repeat_at(obs, insert_dim=-2, n_times=self.n_entity_placeholder//2, copy_mem=True)
@@ -83,6 +109,17 @@ class ShellEnvWrapper(object):
         return actions_list, State_Recall 
 
     def solve_duplicate(self, obs_feed_new, prev_his_pool):
+        """
+        解决观测重复问题：将历史观测融入当前观测作为额外实体。
+        同时处理 NaN 填充、有效性掩码和智能体存活状态。
+        
+        参数:
+            obs_feed_new: 当前新观测 (n_thread, n_agent, n_entity, core_dim)
+            prev_his_pool: 之前的历史观测池
+        返回:
+            obs_feed: 融合后的观测（当前 + 历史）
+            next_his_pool: 更新后的历史观测池
+        """
         #  input might be (n_thread, n_agent, n_entity, basic_dim), or (n_thread, n_agent, n_entity*basic_dim)
         # both can be converted to (n_thread, n_agent, n_entity, basic_dim)
         obs_feed_new = my_view(obs_feed_new,[0, 0, -1, self.core_dim])

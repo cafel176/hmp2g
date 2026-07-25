@@ -1,3 +1,7 @@
+# ============================================================
+# 模块: net.py
+# 用途: 策略网络（特殊注意力版），使用 MultiHeadAttention 处理实体间关系。
+# ============================================================
 import math
 import torch,time,random
 import torch.nn as nn
@@ -200,6 +204,9 @@ class Extraction_Module(nn.Module): # merge by MLP version
     network initialize
 """
 class Net(nn.Module):
+    """
+    主策略网络（特殊注意力版），使用 MultiHeadAttention 处理实体关系。
+    """
     def __init__(self, 
                     rawob_dim, 
                     n_action, 

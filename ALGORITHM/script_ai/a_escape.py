@@ -1,3 +1,9 @@
+"""
+a_escape.py - 逃跑型脚本 AI
+
+实现逃跑型智能体的规避和撤退策略。
+"""
+
 import numpy as np
 from UTIL.colorful import *
 from UTIL.tensor_ops import my_view, __hash__

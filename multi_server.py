@@ -1,9 +1,24 @@
+# ============================================================================
+# 多服务器配置与批量实验执行脚本
+# 用于在多个远程服务器上并行运行 HMP 实验
+# ============================================================================
+#
+# 文件结构：
+#   1. base: JSONC 格式的实验配置模板（定义环境和算法）
+#   2. conf_override: 配置覆盖（为每组实验设置不同的种子、GPU、note 等）
+#   3. main: 解析配置 -> 检查文件修改时间 -> 推送实验到远程服务器
+#
+# 使用场景：
+#   在多个 GPU 服务器上并行运行同一算法的多个副本（不同种子），
+#   以评估算法在不同随机种子下的稳定性和平均性能。
+# ============================================================================
+
 base = """
 {
     "config.py->GlobalConfig": {
         "note": "Run1-Lr-Study",   // 实验存储路径
         "env_name": "dca_multiteam",  // 环境（任务名称）
-        "env_path": "MISSION.dca_multiteam", 
+        "env_path": "MISSION.dca_multiteam",
         "draw_mode": "Img",
         "num_threads": 32,    // 环境并行数量
         "report_reward_interval": 32,
@@ -64,8 +79,10 @@ base = """
 
 import commentjson as json
 import numpy as np
+# 加载基础配置
 base_conf = json.loads(base)
-n_run = 4
+n_run = 4  # 并行运行的实验数量
+# 远程服务器配置列表（所有实验使用同一台服务器）
 n_run_mode = [
     {
         "addr": "localhost:2266",
@@ -76,13 +93,16 @@ n_run_mode = [
 assert len(n_run_mode)==n_run
 
 sum_note = "test-stable"
+# 配置覆盖：为每组实验设置不同的参数
 conf_override = {
 
-    "config.py->GlobalConfig-->seed":       
+    # 为每组实验分配不同的随机种子
+    "config.py->GlobalConfig-->seed":
         [
             np.random.randint(0, 10000) for _ in range(n_run)
         ],
 
+    # 为每组实验分配不同的 note（实验名称）
     "config.py->GlobalConfig-->note":
         [
             "run1",
@@ -92,6 +112,7 @@ conf_override = {
         ],
 
     ########################################
+    # Team1 的 GPU 和 GPU 分区配置
     "ALGORITHM.experimental_conc_mt_fuzzy5.foundation.py->AlgorithmConfig-->device_override":
         [
             "cuda:2",
@@ -109,6 +130,7 @@ conf_override = {
         ],
 
     ########################################
+    # Team2 的 GPU 和 GPU 分区配置（与 Team1 使用不同的 GPU，实现对抗）
     "TEMP.TEAM2.ALGORITHM.experimental_conc_mt_fuzzy5.foundation.py->AlgorithmConfig-->device_override":
         [
             "cuda:3",
@@ -129,12 +151,23 @@ conf_override = {
 
 
 def check_file_mod_time(base_conf):
+    """
+    检查依赖文件的最后修改时间
+
+    遍历 base_conf 中引用的所有模块文件，检查它们最近是否被修改过。
+    如果最新修改的文件距离现在已经很久，提醒用户确认是否继续。
+
+    参数：
+        base_conf: 基础配置字典（包含各模块的路径）
+    """
     import glob, time, os
+    # 提取配置中引用的文件路径
     fs = [k.split('->')[0].replace('.','/').replace('/py','.py')  for k in base_conf]
     fds = [os.path.dirname(f) for f in fs]; fs = []
     for fd in fds:
         fs.extend(glob.glob(fd+'/*.py'))
     def file_mod_time_till_now(f):
+        """计算文件自上次修改到现在经过的分钟数"""
         filemt1= time.localtime(os.stat(f).st_mtime) #文件修改时间
         t1=time.mktime(filemt1)
         filemt2= time.localtime() #不带参数就是当前时间
@@ -146,6 +179,16 @@ def check_file_mod_time(base_conf):
     input('Confirm ?')
 
 if __name__ == '__main__':
+    """
+    主程序入口：检查文件 -> 备份 -> 推送实验到远程服务器
+
+    流程：
+        1. 解析命令行参数
+        2. 检查依赖文件的最后修改时间
+        3. 切换到脚本所在目录
+        4. 如果不是 debug 模式，备份当前脚本
+        5. 调用 run_batch_exp 将实验推送到远程服务器执行
+    """
     # copy the experiments
     import shutil, os, argparse, time
     parser = argparse.ArgumentParser('Run Experiments')
@@ -156,8 +199,9 @@ if __name__ == '__main__':
     os.chdir(os.path.dirname(file))
     # copy the experiments
     if not args.debug:
+        # 备份当前脚本（时间戳命名）
         shutil.copyfile(file, os.path.join(os.path.dirname(file), 'batch_experiment_backup.py'))
-        shutil.copyfile(file, os.path.join(os.path.dirname(file), 
+        shutil.copyfile(file, os.path.join(os.path.dirname(file),
             f'private {time.strftime("%Y-%m-%d-%H-%M-%S", time.localtime())} batch_experiment_backup {sum_note}.py'))
     # run experiments remotely
     from UTIL.batch_exp import run_batch_exp

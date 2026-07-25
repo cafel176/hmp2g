@@ -1,3 +1,9 @@
+# ============================================================
+# 模块: ppo.py
+# 用途: 实现 PPO (Proximal Policy Optimization) 训练算法，
+#       包括轨迹采样、GAE 优势估计、裁剪 PPO 损失计算、
+#       以及梯度更新流程。
+# ============================================================
 import torch, math, traceback  # v
 import torch.nn as nn
 import torch.nn.functional as F
@@ -12,6 +18,16 @@ from config import GlobalConfig as cfg
 from UTIL.gpu_share import GpuShareUnit
 
 class TrajPoolSampler():
+    """
+    轨迹池采样器。
+    将收集到的轨迹数据组织成批次，支持批量采样和
+    防止 OOM 的自适应样本量缩减。
+    
+    关键属性:
+        container: 存储各字段数据的字典
+        big_batch_size: 总样本数
+        mini_batch_size: 每小批样本数
+    """
     def __init__(self, n_div, traj_pool, flag, prevent_batchsize_oom=False):
         self.n_pieces_batch_division = n_div
         self.prevent_batchsize_oom = prevent_batchsize_oom    
@@ -64,9 +80,18 @@ class TrajPoolSampler():
         self.mini_batch_size = math.ceil(self.big_batch_size / self.n_pieces_batch_division)  
 
     def __len__(self):
+        """返回批次划分数量。"""
         return self.n_pieces_batch_division
 
     def reset_and_get_iter(self):
+        """
+        重置采样器并返回迭代器。
+        支持防止 OOM 功能：当检测到显存不足时，
+        自动回退到前一次成功使用的样本量。
+        
+        返回:
+            迭代器，每次 yield 一个小批次数据字典
+        """
         if not self.prevent_batchsize_oom:
             self.sampler = BatchSampler(SubsetRandomSampler(range(self.big_batch_size)), self.mini_batch_size, drop_last=False)
         else:
@@ -101,6 +126,14 @@ class TrajPoolSampler():
             yield selected
 
 def est_check(x, y):
+    """
+    辅助调试函数：打印估计值与真实值的对比。
+    从批数据中随机采样 500 个点并排序后打印。
+    
+    参数:
+        x: 估计值
+        y: 真实值
+    """
     import random
     y = y.flatten()
     x = x.flatten()
@@ -131,6 +164,21 @@ def est_check(x, y):
     return
 
 class PPO():
+    """
+    PPO (Proximal Policy Optimization) 训练器。
+    实现双裁剪 PPO 算法，支持:
+    - Actor 和 Critic 分开优化
+    - 可选仅训练 DivTree 和 Critic
+    - 威胁估计损失
+    - GPU 显存共享和自动 OOM 恢复
+    
+    关键属性:
+        policy_and_critic: 策略网络
+        at_optimizer: Actor 优化器
+        ct_optimizer: Critic 优化器
+        clip_param: PPO 裁剪参数
+        ppo_epoch: PPO 训练轮数
+    """
     def __init__(self, policy_and_critic, ppo_config, mcv=None):
         self.policy_and_critic = policy_and_critic
         self.clip_param = ppo_config.clip_param
@@ -191,6 +239,14 @@ class PPO():
         self.gpu_share_unit = GpuShareUnit(cfg.device, gpu_party=cfg.gpu_party)
 
     def train_on_traj(self, traj_pool, task):
+        """
+        轨迹训练入口（带 GPU 显存保护）。
+        如果遇到显存不足错误，自动增加样本切分或回退样本量。
+        
+        参数:
+            traj_pool: 轨迹池
+            task: 训练任务标识
+        """
         while True:
             try:
                 with self.gpu_share_unit:
@@ -212,6 +268,17 @@ class PPO():
             torch.cuda.empty_cache()
 
     def train_on_traj_(self, traj_pool, task):
+        """
+        轨迹训练内部实现。
+        多 epoch 循环，每 epoch 内按批次采样并计算梯度，
+        支持早停（当策略变化过大时）。
+        
+        参数:
+            traj_pool: 轨迹池
+            task: 训练任务标识
+        返回:
+            ppo_update_cnt: 更新计数
+        """
 
         ppo_valid_percent_list = []
         sampler = TrajPoolSampler(n_div=self.n_div, traj_pool=traj_pool, flag=task, prevent_batchsize_oom=self.prevent_batchsize_oom)
@@ -249,12 +316,21 @@ class PPO():
         return self.ppo_update_cnt
 
     def log_trivial(self, dictionary):
+        """记录训练过程中的标量指标。"""
+
         for key in dictionary:
             if key not in self.trivial_dict: self.trivial_dict[key] = []
             item = dictionary[key].item() if hasattr(dictionary[key], 'item') else dictionary[key]
             self.trivial_dict[key].append(item)
 
     def log_trivial_finalize(self, print=True):
+        """
+        最终化并输出记录的指标。
+        计算各指标的平均值，通过 mcv 上报。
+        
+        参数:
+            print: 是否打印日志
+        """
         for key in self.trivial_dict:
             self.trivial_dict[key] = np.array(self.trivial_dict[key])
         
@@ -270,6 +346,22 @@ class PPO():
 
 
     def establish_pytorch_graph(self, flag, sample, n):
+        """
+        构建 Pytorch 计算图并计算损失。
+        包含:
+        - 双裁剪 PPO 策略损失 (dual clip)
+        - 价值损失 (MSE)
+        - 熵奖励
+        - 威胁估计损失
+        
+        参数:
+            flag: 任务标识（应为 'train'）
+            sample: 采样数据字典
+            n: epoch 索引
+        返回:
+            loss_final: 组合后的总损失
+            others: 包含各子损失和指标的字典
+        """
         obs = _2tensor(sample['obs'])
         advantage = _2tensor(sample['advantage'])
         action = _2tensor(sample['action'])

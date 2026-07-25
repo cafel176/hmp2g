@@ -6,107 +6,112 @@ from UTIL.config_args import ChainVar
 
 
 '''
-    GlobalConfig: This config class will be 'injected' with new settings from JSONC.
-    (E.g., override configs with ```python main.py --cfg example.jsonc```)
-    (As the name indicated, ChainVars will change WITH vars it 'chained_with' during config injection)
-    (please see UTIL.config_args to find out how this advanced trick works out.)
+    GlobalConfig: 全局配置类，会被来自 JSONC 文件的新配置覆盖（注入）。
+    （例如，通过 ```python main.py --cfg example.jsonc``` 覆盖配置）
+    （如类名所示，ChainVar 会随着其 "chained_with" 指定的变量变化而自动变化）
+    （详见 UTIL.config_args 了解这一高级机制的实现细节）
 
-    * Explaining a very important setting option: 
+    * 重要配置项说明：
         - align_episode (True/False):
-            In align mode, all threads begin new episode synchronously,
-            which means a env thread that ends early has to 'wait' for other threads before restarting
-            If set to 'False', threads will not wait for each others, and will 'reset' immediately on 'done'
+            对齐模式下，所有线程同步开始新 episode。
+            即先结束的环境线程需要等待其他线程结束后才能重新开始。
+            若设为 False，线程之间互不等待，环境结束后立即 reset。
 
         - note (str):
-            Name you experiment carefully with note setting.
-            The note defines where the results of a single experiment will go. 
-            for example, if note='conc', everything produced in the experiment will be save in RESULT/conc/*,
-            including images, saved pytorch model, 
-        
+            实验名称。note 决定了实验结果存储的位置。
+            例如 note='conc'，则所有实验结果保存在 RESULT/conc/* 下，
+            包括图像、保存的 PyTorch 模型等。
+
         - env_name:
-            Which mission/environment/task to use, 
-            See ./MISSION/env_router.py for the dictionary of available envs.
+            选择要使用的任务/环境。
+            参见 ./MISSION/env_router.py 中的环境字典。
 
         - env_path:
-            The path of selected mission. In fact, hmp do not need this setting at all,
-            it exists here only to Double Check that you have chosen the correct mission env.
+            所选任务的路径。实际上 HMP 不需要此设置，
+            它仅用于双重检查是否选对了任务环境。
 
-    * Why the Algorithm selection is not here ?!
-        It is the missions (envs) that choose the algorithm(s)! Please go to mission configuration!
-        Important to remember:
-            - hmp selects a mission, 
-            - mission selects algorithm(s).
-        In fact, if you have two teams in env, 
-        you can choose two different algorithms to fight each other in the same env!
-            - Please goto ./MISSION/env_router.py to find out where the ScenarioConfig of your env is written,
-            - Please set ```TEAM_NAMES``` to include the path of your favored algorithm(s)
+    * 为什么算法选择不在这里？
+        是任务（环境）来选择算法！请前往任务配置。
+        重要记忆：
+            - HMP 选择任务，
+            - 任务选择算法。
+        实际上，如果一个环境中有两个团队，
+        你可以选择两种不同的算法在同一环境中对抗！
+            - 请前往 ./MISSION/env_router.py 查看任务 ScenarioConfig 的定义，
+            - 设置 TEAM_NAMES 包含你喜欢的算法路径。
 '''
 
 
 class GlobalConfig(object): # ADD_TO_CONF_SYSTEM //DO NOT remove this comment//
-    align_episode = True                                # ! please try to understand this with TOP priority
+    """全局配置类：存储所有实验/训练的超参数和运行设置
 
-    env_name = 'sr_tasks->cargo'                        # which environment, see ./MISSION/env_router.py
-    env_path = 'MISSION.sr_tasks.multiagent.cargo'      # path of environment, double check to prevent mistake
-    draw_mode = 'OFF'                                   # 'Img','Threejs','Web','Native' 
-    activate_logger = True                              # activate data plotting (Tensorboard is not used because I do not like it)
-    data_logger = 'auto load, do not change this var!'  # activate data plotting (Tensorboard is not used because I do not like it)
-    resume_mod = False                                  # resume unfinished
-    mt_act_order = 'old_method'                         # resume unfinished
-    mt_parallel = False                         # resume unfinished
+    该类在启动时由 prepare_args() 初始化，随后会被 JSONC 配置注入覆盖。
+    所有属性均为类变量，可通过 cfg.xxx 直接访问。
+    其中 ChainVar 类型的属性会随其依赖的变量自动更新。
+    """
+    align_episode = True                                # ! 对齐模式：所有线程同步开始/结束 episode，请优先理解此设置
 
-    seed = np.random.randint(0, 100000)                 # seed for numpy and pytorch
+    env_name = 'sr_tasks->cargo'                        # 环境名称，参见 ./MISSION/env_router.py
+    env_path = 'MISSION.sr_tasks.multiagent.cargo'      # 环境模块路径，双重检查防止选错
+    draw_mode = 'OFF'                                   # 绘制模式：'Img'（图像）、'Threejs'（3D）、'Web'（网页）、'Native'（原生）
+    activate_logger = True                              # 是否激活数据记录器（不使用 TensorBoard）
+    data_logger = 'auto load, do not change this var!'  # 数据记录器实例，由系统自动加载，请勿手动修改
+    resume_mod = False                                  # 是否恢复之前未完成的训练
+    mt_act_order = 'old_method'                         # 多团队动作顺序模式（旧方法）
+    mt_parallel = False                         # 是否启用多团队并行模式
 
-    # ! warning, the note also determine where the experiment log is stored, typically at ./RESULT/$note/*
-    note = 'more_testing'                               # in case you forget the purpose of this trainning session, write a note
-    logdir = './RESULT/%s/'%note
-    logdir_cv = ChainVar(lambda note: './RESULT/%s/'%note, chained_with=['note']) 
-    recall_previous_session = False                     # continue previously interrupted training session
+    seed = np.random.randint(0, 100000)                 # 随机数种子（numpy 和 pytorch 共用）
 
-    test_only = False                                   # only testing and no training, it controlls a flag sending to Alg side
-    test_logger = 'test_only_profile.txt'               # logger path, experimental, writing win rate in a file
+    # ! 注意：note 也决定了实验日志的存储路径，通常为 ./RESULT/$note/*
+    note = 'more_testing'                               # 实验备注名，建议注明本次训练的目的
+    logdir = './RESULT/%s/'%note                        # 日志存储目录
+    logdir_cv = ChainVar(lambda note: './RESULT/%s/'%note, chained_with=['note'])  # 链式变量：随 note 自动更新 logdir
+    recall_previous_session = False                     # 是否继续之前中断的训练
 
-    device = 'cuda'                                     # choose from 'cpu' (no GPU), 'cuda' (auto select GPU), 'cuda:3' (manual select GPU)
-    gpu_party = 'off'                                   # GPU memory is precious! assign multiple training process to a 'party', they will share GPU memory
-    manual_gpu_ctl = False                              # auto variable, do not change!
-    gpu_fraction = 1.0                                  # maximum GPU memory usage percent, e.g., 0.5 means using half GPU memory
+    test_only = False                                   # 仅测试模式（不训练），控制发送给算法侧的标志位
+    test_logger = 'test_only_profile.txt'               # 测试日志路径（实验性功能，记录胜率到文件）
 
-    num_threads = 64                                    # run N parallel envs, a 'env' is refered to as a 'thread'
-    fold = 1                                            # A 'linux process' can handle multiple envs ('thread'), run N parallel envs, on (N//fold) processes
-                                                        # this 'folding' is designed for IPC efficiency, you can thank python GIL for such a strange design... 
-    
-    n_parallel_frame = int(5e6)                         # Number of frames to run (in each frame, all parallel-envs step once)
-    max_n_episode = int(2e5)                            # max number of episodes
+    device = 'cuda'                                     # 设备选择：'cpu'（无GPU）、'cuda'（自动选择GPU）、'cuda:3'（手动指定GPU）
+    gpu_party = 'off'                                   # GPU 分区：多个训练进程可共享同一 GPU 显存
+    manual_gpu_ctl = False                              # 自动变量，请勿手动修改
+    gpu_fraction = 1.0                                  # GPU 显存使用上限比例，例如 0.5 表示最多使用一半显存
 
-    use_float64 = False                                 # force float64 when converting numpy->tensor
+    num_threads = 64                                    # 并行运行的环境数（每个 env 称为一个 "thread"）
+    fold = 1                                            # 每个 Linux 进程可处理多个 env（thread），实际进程数 = num_threads // fold
+                                                        # 这种 "折叠" 设计是为了 IPC 效率，感谢 Python GIL 带来的这种奇怪设计...
 
-    interested_team = 0                                 # the interested agents, used in reward recording
-    interested_agent_num = 50                           # the interested agents, used in reward recording
-    interested_agent_uid = range(0,50)                  # the indices of interested agents, used in reward recording
-    interested_agent_uid_cv = ChainVar(lambda interested_agent_num:range(0,interested_agent_num), chained_with=['interested_agent_num']) 
+    n_parallel_frame = int(5e6)                         # 总帧数（每帧所有并行环境同时前进一步）
+    max_n_episode = int(2e5)                            # 最大 episode 数
 
-    report_reward_interval = num_threads                # reporting interval
-    report_reward_interval_cv = ChainVar(lambda num_threads:num_threads, chained_with=['num_threads'])
+    use_float64 = False                                 # 是否在 numpy->tensor 转换时强制使用 float64
 
-    train_time_testing = True                           # allow hmp to test algorithm policies every test_interval episodes
-    test_interval = 32*num_threads                      # test interval
-    test_interval_cv = ChainVar(lambda num_threads:4*num_threads, chained_with=['num_threads'])
+    interested_team = 0                                 # 关注的团队编号，用于奖励记录
+    interested_agent_num = 50                           # 关注的智能体数量
+    interested_agent_uid = range(0,50)                  # 关注的智能体索引列表
+    interested_agent_uid_cv = ChainVar(lambda interested_agent_num:range(0,interested_agent_num), chained_with=['interested_agent_num'])  # 链式变量
 
-    test_epoch = 32 if num_threads <= 32 else num_threads    # test epoch
-    test_epoch_cv = ChainVar(lambda num_threads: 32 if num_threads <= 32 else num_threads, chained_with=['num_threads'])
+    report_reward_interval = num_threads                # 奖励报告间隔（步数）
+    report_reward_interval_cv = ChainVar(lambda num_threads:num_threads, chained_with=['num_threads'])  # 链式变量
+
+    train_time_testing = True                           # 是否允许在训练过程中定期测试策略
+    test_interval = 32*num_threads                      # 测试间隔（episode 数）
+    test_interval_cv = ChainVar(lambda num_threads:4*num_threads, chained_with=['num_threads'])  # 链式变量
+
+    test_epoch = 32 if num_threads <= 32 else num_threads    # 每次测试运行的 episode 数
+    test_epoch_cv = ChainVar(lambda num_threads: 32 if num_threads <= 32 else num_threads, chained_with=['num_threads'])  # 链式变量
 
     ScenarioConfig = 'This ScenarioConfig var will be automatically linked to task configuration later in ./MISSION/env_router.py'
 
 
-    backup_files = []                                   # a list of files that needs to be backed up at each run
-    hmap_logger = None                                  # this is just a global logger
-    heartbeat_on = True                                 # some fancy commandline visual effect to show that envirenment is running
-    
-    cfg_ready = False                                   # DO NOT change! automatically set to True when Json configuration is all locked-and-loaded
+    backup_files = []                                   # 需要备份的文件列表（每次运行前自动备份）
+    hmap_logger = None                                  # 全局日志记录器
+    heartbeat_on = True                                 # 是否显示命令行心跳动画，表示环境正在运行
 
-    # ! uploading "./RESULT/$note" to a data storage server 
-    allow_res_upload = True                             # upload results to a data storage server when exiting
-    upload_after_test = False                           # upload results to a data storage server when completing a test run
+    cfg_ready = False                                   # DO NOT change! 当 JSON 配置全部加载完成后自动设为 True
+
+    # ! 将 "./RESULT/$note" 上传到数据存储服务器
+    allow_res_upload = True                             # 退出时是否上传结果到数据服务器
+    upload_after_test = False                           # 测试完成后是否上传结果到数据服务器
     machine_info = 'auto load, do not change this var!'
     remote_server_ops = ""
-    # KEY = {"addr": None, "usr":None, "pwd":None}        # data storage server ip addr, username and password
+    # KEY = {"addr": None, "usr":None, "pwd":None}        # 数据存储服务器的 IP 地址、用户名和密码

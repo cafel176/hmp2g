@@ -1,17 +1,35 @@
+"""
+模块：DCA 环境主逻辑（collective_assault_env）
+定义了集体突击（Collective Assault）场景的 Gym 环境类 collective_assaultEnvV1。
+包含：环境初始化、重置、观测生成、奖励计算、距离矩阵等核心功能。
+"""
 import time, gym
 import numpy as np
 from UTIL.tensor_ops import my_view
 from .core import World, Agent
 
-class collective_assaultEnvV1(gym.Env):  
-    metadata = {'render.modes': ['human']}   
-    def __init__(self,numguards =5, numattackers = 5, size=1.0):
+class collective_assaultEnvV1(gym.Env):
+    """集体突击（DCA）场景的 Gym 环境。
+    
+    红蓝双方对抗：蓝方（防守方，MARL 策略控制）vs 红方（攻击方，脚本 AI 控制）。
+    每个智能体可通过扇形激光攻击敌方，被命中即死亡。
+    """
+    metadata = {'render.modes': ['human']}
+    
+    def __init__(self, numguards =5, numattackers = 5, size=1.0):
+        """初始化环境。
+        
+        Args:
+            numguards: 防守方智能体数量
+            numattackers: 攻击方智能体数量
+            size: 地图尺寸缩放因子
+        """
         from .collective_assault_parallel_run import ScenarioConfig
         self.init_dis = ScenarioConfig.init_distance
         self.half_death_reward = ScenarioConfig.half_death_reward
         self.random_jam_prob = ScenarioConfig.random_jam_prob
         self.ScenarioConfig = ScenarioConfig
-        self.world = World() 
+        self.world = World()
         self.world.wall_pos=[-1*size,1*size,-1*size,1*size]
         self.world.init_box=[-1*5,1*5,-1*5,1*5]
         self.world.fortDim = 0.15   # radius
@@ -45,14 +63,20 @@ class collective_assaultEnvV1(gym.Env):
         self.world.vizDead = True         # whether to visualize the dead agents
         self.world.vizAttn = True        # whether to visualize attentions
         self.world.gameResult = np.array([0,0,0,0,0]) #  [guards all win, guard win, attacker all win, attcker win, draw]
-        self.reset_world()        
+        self.reset_world()
 
     # a fake callback, don't know what's for, do not del it 
-    def action_callback(self,agent,world):
+    def action_callback(self, agent, world):
+        """空动作回调（为攻击方智能体保留，供脚本 AI 使用）。"""
         pass
 
 
     def reset_world(self):
+        """重置世界到初始状态。
+        
+        随机生成旋转角度，将蓝方和红方分别放置在地图两侧，
+        支持攻击者数量波动（fluctuation）和大量智能体时的缩放布局。
+        """
         # light green for guards and light red for attackers
         self.world.render_reset_flag = True
         self.world.time_step = 0
@@ -114,7 +138,7 @@ class collective_assaultEnvV1(gym.Env):
 
             else:
                 #随机初始化位置
-                x_ = xMid-xInitDis/2 
+                x_ = xMid-xInitDis/2
                 y_ = (yMax-yMin)/self.world.numGuards*(agent.iden+0.5) + yMin
                 agent.pos = np.array([x_, y_])
                 agent.pos += (np.random.randn(2,)-0.5)/10
@@ -122,7 +146,7 @@ class collective_assaultEnvV1(gym.Env):
                 if self.world.numGuards>48:
                     centering = np.array([xMid, yMid])
                     ratio = 1
-                    if agent.iden%3 == 0: 
+                    if agent.iden%3 == 0:
                         ratio = 0.5
                     if agent.iden%3 == 1:
                         ratio = 0.75
@@ -137,20 +161,25 @@ class collective_assaultEnvV1(gym.Env):
 
     # return all agents that are attackers
     def alive_attackers(self):
+        """获取所有存活的攻击方智能体。"""
         return [agent for agent in self.world.agents if ( (agent.alive or agent.justDied) and agent.attacker)]
     # return all agents that are not attackers
     def alive_guards(self):
+        """获取所有存活的防守方智能体。"""
         return [agent for agent in self.world.agents if ( (agent.alive or agent.justDied) and not agent.attacker)]
 
 
     # return all agents that are attackers
     def attackers(self):
+        """获取所有攻击方智能体（包含已死亡）。"""
         return [agent for agent in self.world.agents if (agent.attacker)]
     # return all agents that are not attackers
     def guards(self):
+        """获取所有防守方智能体（包含已死亡）。"""
         return [agent for agent in self.world.agents if (not agent.attacker)]
 
     def reward(self, agent):
+        """计算单个智能体的奖励。"""
         if agent.alive or agent.justDied:
             main_reward = self.attacker_reward(agent) if agent.attacker else self.guard_reward(agent)
         else:
@@ -158,6 +187,7 @@ class collective_assaultEnvV1(gym.Env):
         return main_reward
 
     def attacker_reward(self, agent):
+        """计算攻击方的奖励：命中 +1，被命中 -1（或 -0.5 若 half_death_reward 开启）。"""
         rew3, rew4 = 0,0
         for agents in self.alive_attackers():
             if agents.hit:
@@ -169,6 +199,7 @@ class collective_assaultEnvV1(gym.Env):
         return self.attacker_reward_sum
 
     def guard_reward(self, agent):
+        """计算防守方的奖励：命中 +1，被命中 -1（或 -0.5 若 half_death_reward 开启）。"""
         rew5, rew6 = 0,0
         if agent.hit:
             rew5 += 1
@@ -177,9 +208,10 @@ class collective_assaultEnvV1(gym.Env):
         self.guard_reward_sum = rew5+rew6
 
         return self.guard_reward_sum
-        
+
     raw_obs_size = -1
     class raw_obs_array(object):
+        """内部原始观测数组缓冲区，支持动态和固定大小两种模式。"""
         def __init__(self):
             if collective_assaultEnvV1.raw_obs_size==-1:
                 self.guards_group = []
@@ -203,9 +235,19 @@ class collective_assaultEnvV1(gym.Env):
                 collective_assaultEnvV1.raw_obs_size = len(self.guards_group)
             return self.guards_group
 
-        
+
     @staticmethod
     def get_binary_array(n_int, n_bits=8, dtype=np.float32):
+        """将整数数组转换为二进制位表示。
+        
+        Args:
+            n_int: 整数数组
+            n_bits: 编码位数
+            dtype: 输出数据类型
+        
+        Returns:
+            形状为 (*n_int.shape, n_bits) 的二进制数组
+        """
         arr = np.zeros((*n_int.shape, n_bits), dtype=dtype)
         pointer = 0
         for i in range(n_bits):
@@ -215,7 +257,18 @@ class collective_assaultEnvV1(gym.Env):
         return arr
 
     @staticmethod
-    def item_random_mv(src,dst,prob,rand=False):
+    def item_random_mv(src, dst, prob, rand=False):
+        """将 src 中的部分元素以概率 prob 随机移动到 dst。
+        
+        Args:
+            src: 源数组
+            dst: 目标数组
+            prob: 移动概率
+            rand: 是否先打乱 src
+        
+        Returns:
+            移动后的 src 和 dst
+        """
         assert len(src.shape)==1; assert len(dst.shape)==1
         if rand: np.random.shuffle(src)
         len_src = len(src)
@@ -226,6 +279,21 @@ class collective_assaultEnvV1(gym.Env):
         return src, dst
 
     def observation(self, agent, world, get_obs_dim=False):
+        """生成智能体的观测。
+        
+        观测包含：
+        - 存活标志、位置、攻击角度、速度、ID、地形值、独热编码
+        - 可见范围内的友方和敌方信息（支持随机干扰 random_jam_prob）
+        
+        Args:
+            agent: 目标智能体
+            world: 世界对象
+            get_obs_dim: 若为 True 仅返回观测维度
+        
+        Returns:
+            agent_obs: 观测数组
+            info_n: 包含可见友方/敌方 ID 和存活状态的信息字典
+        """
         if get_obs_dim: return 12*16
         if agent.iden == 0:
             num_guards = self.world.numGuards
@@ -251,35 +319,13 @@ class collective_assaultEnvV1(gym.Env):
                 self.obs_arr.append([attacker.terrain])
                 self.obs_arr.append(bi_hot[attacker.iden])
             shit = self.obs_arr.get()
-            '''
-            from VISUALIZE.mcom import mcom
-            from config import GlobalConfig as cfg
-            if not hasattr(cfg, 'ak_logger'):
-                cfg.ak_logger = mcom(ip='127.0.0.1',
-                        port=12084,
-                        path='%s/v2d_logger/'%cfg.logdir,
-                        digit=16, rapid_flush=True, draw_mode='Native')
-                cfg.ak_logger.v2d_init()
-            
-            self.mcv = cfg.ak_logger
-            self.mcv.v2d_clear()
-            for index, guard in enumerate(self.guards()):
-                self.mcv.v2dx('cir|%d|b|0.04'%(index), guard.pos[0], guard.pos[1])
-                if not guard.alive:
-                    self.mcv.v2dx('cir|%d|k|0.04'%(index), guard.pos[0], guard.pos[1])
-            for index, attacker in enumerate(self.attackers()):
-                self.mcv.v2dx('cir|%d|r|0.04'%(index+50), attacker.pos[0], attacker.pos[1])
-                if not attacker.alive:
-                    self.mcv.v2dx('cir|%d|k|0.04'%(index+50), attacker.pos[0], attacker.pos[1])
-            self.mcv.v2d_show()
-            '''
             self.new_obs = shit.astype(np.float32)
-            self.dec = {'alive':0, 
-                        'pos':range(1,3), 
-                        'ang':3, 
-                        'vel':range(4,6), 
-                        'id':6, 
-                        'terrain':7, 
+            self.dec = {'alive':0,
+                        'pos':range(1,3),
+                        'ang':3,
+                        'vel':range(4,6),
+                        'id':6,
+                        'terrain':7,
                         'bi_hot':range(8, 16)}
             self.obs_range = 2.0
             self.n_object = self.world.numGuards + self.world.numAttackers
@@ -306,8 +352,8 @@ class collective_assaultEnvV1(gym.Env):
         a2h_dis = self.f2h_dis[A_id]
         a2f_dis = self.f2f_dis[A_id]
         vis_n = 6
-        h_iden_sort = np.argsort(a2h_dis)[:vis_n] 
-        f_iden_sort = np.argsort(a2f_dis)[:vis_n] 
+        h_iden_sort = np.argsort(a2h_dis)[:vis_n]
+        f_iden_sort = np.argsort(a2f_dis)[:vis_n]
         # np.random.shuffle(h_iden_sort)
         # np.random.shuffle(f_iden_sort)
         if not agent.alive:
@@ -327,7 +373,7 @@ class collective_assaultEnvV1(gym.Env):
         a2h_sort = self.hostile_emb[_ind]
         a2h_sort[_msk] = 0
         a2h_sort_filtered = a2h_sort
-        
+
         a2f_dis_sorted = a2f_dis[f_iden_sort]
         friend_vis_mask = (a2f_dis_sorted<=(self.obs_range*1.5)) & (self.f_alive[f_iden_sort])
         vis_index = f_iden_sort[friend_vis_mask]
@@ -342,23 +388,19 @@ class collective_assaultEnvV1(gym.Env):
         a2f_sort_filtered = a2f_sort
 
         agent_obs = np.concatenate((a2f_sort_filtered.flatten(), a2h_sort_filtered.flatten()))
-        
-        '''
-        # # 视野内敌我 画连线
-        for hid in hostile_vis_id:
-            huid = int(hid)+50
-            self.mcv.v2d_line_object(A_id,huid)
-
-        # # # 智能体之间 画连线
-        for fid in friend_vis_id:
-            fuid = int(fid)
-            self.mcv.v2d_line_object(A_id,fuid)
-        '''
 
         info_n = {'vis_f': f_iden_sort, 'vis_h':h_iden_sort[a2h_dis_sorted<self.obs_range], 'alive': True}
         return agent_obs, info_n
-# @njit
+
 def distance_matrix(A):
+    """计算点集 A 中所有点两两之间的欧氏距离。
+    
+    Args:
+        A: 形状为 (..., N, 2) 的点集
+    
+    Returns:
+        形状为 (..., N, N) 的距离矩阵
+    """
     assert A.shape[-1] == 2 # assert 2D situation
     n_subject = A.shape[-2] # is 2
     A = np.repeat(np.expand_dims(A,-2), n_subject, axis=-2) # =>(64, 100, 100, 2)

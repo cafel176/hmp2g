@@ -1,3 +1,7 @@
+"""
+历史数据可视化模块
+提供数据分布直方图绘制功能，用于分析数据分布特征。
+"""
 import matplotlib.pyplot as plt
 import numpy as np
 import matplotlib

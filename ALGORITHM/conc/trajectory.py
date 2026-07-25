@@ -1,3 +1,9 @@
+"""
+轨迹管理模块（conc 版本）
+定义 trajectory（轨迹类）、TrajPoolManager（轨迹池管理器）、
+TrajManagerBase（轨迹管理器基类）和 BatchTrajManager（批量轨迹管理器）。
+实现 GAE 回报计算、轨迹裁剪和训练触发。
+"""
 # cython: language_level=3
 from config import GlobalConfig
 import numpy as np

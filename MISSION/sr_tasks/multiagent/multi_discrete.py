@@ -1,10 +1,11 @@
-# An old version of OpenAI Gym's multi_discrete.py. (Was getting affected by Gym updates)
-# (https://github.com/openai/gym/blob/1fb81d4e3fb780ccf77fec731287ba07da35eb84/gym/spaces/multi_discrete.py)
-
+"""
+模块：离散多动作空间（multi_discrete）
+实现了 MultiDiscrete 空间，支持多个离散动作空间的组合。
+源自 OpenAI Gym 的原始实现。
+"""
 import numpy as np
 
 import gym
-# from gym.spaces import prng
 
 class MultiDiscrete(gym.Space):
     """
@@ -31,7 +32,6 @@ class MultiDiscrete(gym.Space):
         """ Returns a array with one sample from each discrete action space """
         # For each row: round(random .* (max - min) + min, 0)
         random_array = np.random.RandomState().rand(self.num_discrete_space)
-        # random_array = prng.np_random.rand(self.num_discrete_space)
         return [int(x) for x in np.floor(np.multiply((self.high - self.low + 1.), random_array) + self.low)]
     def contains(self, x):
         return len(x) == self.num_discrete_space and (np.array(x) >= self.low).all() and (np.array(x) <= self.high).all()

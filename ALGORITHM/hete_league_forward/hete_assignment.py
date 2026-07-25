@@ -1,3 +1,10 @@
+"""
+hete_assignment.py - 异构智能体网络分配模块（hete_league_forward 版本）
+
+负责在环境重置时为每个智能体分配策略网络子网。
+支持随机分组和策略矩阵测试模式。
+"""
+
 import copy
 import numpy as np
 from UTIL.tensor_ops import my_view, __hash__, repeat_at, gather_righthand

@@ -1,3 +1,7 @@
+# ============================================================
+# 模块: reinforce_foundation.py
+# 用途: 强化学习算法基础框架（coop_space 版），管理策略网络和训练流程。
+# ============================================================
 import os, torch
 import numpy as np
 try: 
@@ -55,6 +59,9 @@ class CoopAlgConfig(object):
     use_normalization = True
 
 class ReinforceAlgorithmFoundation(object):
+    """
+    强化学习算法基础框架（coop_space 版）。
+    """
     def __init__(self, n_agent, n_thread, space, mcv=None, team=None):
         from config import GlobalConfig
         self.n_thread = n_thread

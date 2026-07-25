@@ -1,3 +1,7 @@
+"""
+强化学习算法基础模块（conc_4hist_hete 版本）
+在 conc_4hist 基础上增加异构智能体（Hete）支持。
+"""
 import os, time, torch, traceback, shutil
 import numpy as np
 from UTIL.colorful import *

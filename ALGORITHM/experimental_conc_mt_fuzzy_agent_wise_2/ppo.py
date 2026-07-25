@@ -1,3 +1,7 @@
+# ============================================================
+# 模块: ppo.py
+# 用途: PPO 训练器，包含轨迹采样和双裁剪 PPO 损失计算。
+# ============================================================
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
@@ -15,6 +19,9 @@ from .fuzzy import projection, gen_feedback_sys_generic, gen_feedback_sys_generi
 
 
 class PPO():
+    """
+    PPO 训练器。
+    """
     def __init__(self, policy_and_critic, cfg, mcv=None, team=0, n_agent=None):
         self.policy_and_critic = policy_and_critic
         self.clip_param = cfg.clip_param

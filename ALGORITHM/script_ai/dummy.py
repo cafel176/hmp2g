@@ -1,3 +1,9 @@
+"""
+dummy.py - 虚拟脚本 AI
+
+提供一个最小化的虚拟 AI 实现，用于测试和调试。
+"""
+
 import numpy as np
 from UTIL.tensor_ops import copy_clone
 

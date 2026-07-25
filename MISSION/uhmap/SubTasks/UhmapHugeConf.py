@@ -1,3 +1,7 @@
+"""
+模块：UhmapHuge 子任务配置
+定义大规模场景的智能体列表（激光车 + 普通车）。
+"""
 
 class SubTaskConfig():
     agent_list = [

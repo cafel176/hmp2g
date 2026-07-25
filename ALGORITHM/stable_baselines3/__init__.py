@@ -2,6 +2,12 @@ import os
 import sys
 # sys.path.append('./algorithm/stable_baselines3')
 sys.path.append('./algorithm/')
+"""
+stable_baselines3 __init__.py - SB3 兼容层包初始化
+
+提供 Stable Baselines3 算法的兼容接口。
+"""
+
 from stable_baselines3.a2c import A2C
 from stable_baselines3.ddpg import DDPG
 from stable_baselines3.dqn import DQN

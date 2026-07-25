@@ -1,3 +1,11 @@
+"""
+net.py - iagent_trim_debug 策略网络定义
+
+定义了独立智能体强化学习的策略网络结构。
+包含 Actor 网络，支持动作裁剪（trim）和调试模式。
+使用多头注意力机制处理多实体观测。
+"""
+
 import math
 import torch,time,random
 import torch.nn as nn

@@ -1,3 +1,11 @@
+"""
+ccategorical.py - 自定义分类分布采样模块（hete_league_forward 版本）
+
+该模块实现了增强的分类分布采样策略，支持策略共振(policy resonance)机制。
+核心功能：在策略采样过程中，以一定概率(yita)抑制最大概率动作的选择，
+从而鼓励探索并防止策略过早收敛到局部最优。
+"""
+
 from torch.distributions.categorical import Categorical
 import torch
 from .foundation import AlgorithmConfig

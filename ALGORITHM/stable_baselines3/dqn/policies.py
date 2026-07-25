@@ -1,3 +1,9 @@
+"""
+policies.py - DQN 策略定义
+
+定义 DQN 算法的策略网络。
+"""
+
 from typing import Any, Dict, List, Optional, Type
 
 import gym

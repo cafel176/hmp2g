@@ -1,3 +1,17 @@
+"""
+shell_env.py - 环境交互包装器
+
+负责将强化学习智能体与底层环境进行对接，核心功能：
+1. 观测格式转换：将原始环境观测转换为网络输入
+2. 动作转换：将网络输出动作转换为环境可执行格式
+3. 异构智能体类型管理
+4. 轨迹历史管理（观测去重）
+
+关键组件：
+- ActionConvertLegacy: 动作编码/转换
+- ShellEnvWrapper: 环境包装主类
+"""
+
 import numpy as np
 from config import GlobalConfig
 from UTIL.colorful import *
@@ -8,9 +22,16 @@ from .cython_func import roll_hisory
 from .hete_assignment import select_nets_for_shellenv
 
 class ShellEnvConfig:
+    """ShellEnv 配置（当前仅控制可用动作开关）"""
     add_avail_act = False
     
 class ActionConvertLegacy():
+    """
+    动作转换器（旧版兼容）
+
+    将网络输出的动作索引转换为环境可执行的元组动作。
+    支持不同智能体类型的动作差异（如 UAV 不能攻击）。
+    """
     SELF_TEAM_ASSUME = 0
     OPP_TEAM_ASSUME = 1
     OPP_NUM_ASSUME = 10
@@ -40,6 +61,20 @@ class ActionConvertLegacy():
 
     @staticmethod
     def convert_act_arr(type, a):
+        """
+        将动作索引转换为环境元组动作
+
+        根据智能体类型进行动作修正：
+        - UAV_Support 类型：禁止攻击动作，固定为 Idle+StaticAlert
+        - 其他类型：直接转换
+
+        参数:
+            type: 智能体类型字符串
+            a: 动作索引
+
+        返回:
+            编码后的动作元组
+        """
         if type == 'RLA_UAV_Support':
             args = ActionConvertLegacy.dictionary_args[a]
             # override wrong actions
@@ -54,6 +89,17 @@ class ActionConvertLegacy():
 
     @staticmethod
     def get_tp_avail_act(type):
+        """
+        获取指定类型智能体的可用动作掩码
+
+        根据智能体类型禁用不合适的动作。
+
+        参数:
+            type: 智能体类型字符串
+
+        返回:
+            avail_act: 可用动作数组（0=禁用, 1=可用）
+        """
         DISABLE = 0
         ENABLE = 1
         n_act = len(ActionConvertLegacy.dictionary_args)
@@ -73,6 +119,7 @@ class ActionConvertLegacy():
     
     @staticmethod
     def confirm_parameters_are_correct(team, agent_num, opp_agent_num):
+        """验证参数一致性（团队编号、敌我数量等）"""
         assert team == ActionConvertLegacy.SELF_TEAM_ASSUME
         assert ActionConvertLegacy.SELF_TEAM_ASSUME + ActionConvertLegacy.OPP_TEAM_ASSUME == 1
         assert ActionConvertLegacy.SELF_TEAM_ASSUME + ActionConvertLegacy.OPP_TEAM_ASSUME == 1
@@ -80,6 +127,8 @@ class ActionConvertLegacy():
     
     
 def count_list_type(x):
+    """统计列表中不同类型元素的数量"""
+
     type_cnt = {}
     for xx in x:
         if xx not in type_cnt: type_cnt[xx] = 0
@@ -89,6 +138,20 @@ def count_list_type(x):
  
 
 class ShellEnvWrapper(object):
+    """
+    环境交互包装器
+
+    职责：
+    1. 在环境重置时为智能体分配异构子网
+    2. 观测格式转换（展平/分块）
+    3. 动作格式转换（索引 -> 元组）
+    4. 轨迹历史管理（观测去重）
+
+    属性:
+        rl_functional: 强化学习算法实例
+        hete_type: 当前团队的智能体类型数组
+        n_hete_types: 异构类型数量
+    """
     def __init__(self, n_agent, n_thread, space, mcv, rl_functional, alg_config, ScenarioConfig, team):
         self.n_agent = n_agent
         self.n_thread = n_thread
@@ -130,6 +193,23 @@ class ShellEnvWrapper(object):
         self.patience = 2000
 
     def interact_with_env(self, StateRecall):
+        """
+        与环境的完整交互流程
+
+        处理流程：
+        1. 初始化智能体类型和可用动作（首次调用时）
+        2. 读取观测并进行维度调整
+        3. 在环境重置时：分配异构子网和共振标志
+        4. 调用策略网络生成动作
+        5. 将动作转换为环境可执行格式
+
+        参数:
+            StateRecall: 状态召回字典
+
+        返回:
+            actions_list: 环境可执行的动作列表
+            StateRecall: 更新后的状态召回字典
+        """
         if not hasattr(self, 'agent_type'):
             self.agent_uid = GlobalConfig.ScenarioConfig.AGENT_ID_EACH_TEAM[self.team]
             self.agent_type = [agent_meta['type'] 
@@ -213,6 +293,20 @@ class ShellEnvWrapper(object):
         return actions_list, StateRecall 
 
     def solve_duplicate(self, obs_feed_new, prev_his_pool):
+        """
+        观测去重与历史管理
+
+        将当前观测与历史观测拼接，增加实体数量。
+        处理 NaN（死亡智能体），维护历史缓冲池。
+
+        参数:
+            obs_feed_new: 当前观测 [n_thread, n_agent, n_entity, dim]
+            prev_his_pool: 历史观测缓冲池
+
+        返回:
+            obs_feed: 拼接后的观测（含历史）
+            next_his_pool: 更新后的历史缓冲池
+        """
         #  input might be (n_thread, n_agent, n_entity, basic_dim), or (n_thread, n_agent, n_entity*basic_dim)
         # both can be converted to (n_thread, n_agent, n_entity, basic_dim)
         obs_feed_new = my_view(obs_feed_new,[0, 0, -1, self.core_dim])

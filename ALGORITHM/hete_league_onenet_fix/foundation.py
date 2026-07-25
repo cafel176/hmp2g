@@ -1,3 +1,10 @@
+"""
+foundation.py - 异构强化学习算法基础框架（hete_league_onenet_fix 版本）
+
+该模块定义了异构强化学习算法的核心框架。
+hete_league_onenet_fix 变体：onenet 的修复版本。
+"""
+
 import os, time, torch, traceback, shutil, pickle, io
 import numpy as np
 from UTIL.colorful import *

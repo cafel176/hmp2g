@@ -1,3 +1,9 @@
+"""
+off_policy_algorithm.py - DDPG Off-Policy 算法基类
+
+为 DDPG 提供的 Off-Policy 算法基类。
+"""
+
 import io
 import pathlib
 import time

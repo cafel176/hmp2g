@@ -1,3 +1,9 @@
+# ============================================================
+# 模块: net.py
+# 用途: 定义策略网络结构，包括观测编码器、集中注意力模块
+#       (Concentration)、SimpleAttention 和 Extraction_Module，
+#       以及整体 Net 网络（支持 DualConc、DivTree、FixDoR 等特性）。
+# ============================================================
 import math
 import torch,time,random
 import torch.nn as nn
@@ -16,6 +22,13 @@ from torch.distributions import kl_divergence
 
 
 def weights_init(m):
+    """
+    网络权重初始化函数。
+    根据模块类型选择对应的初始化策略：
+    - Linear: 正交初始化
+    - LinearFinal: 小增益正交初始化（最后输出层）
+    - 其他模块类型跳过或使用默认初始化
+    """
     def init_Linear(m, final_layer=False):
         nn.init.orthogonal_(m.weight.data)
         if final_layer:nn.init.orthogonal_(m.weight.data, gain=0.01)
@@ -39,6 +52,18 @@ def weights_init(m):
     init_fn(m)
 
 class Concentration(nn.Module):
+    """
+    集中注意力模块 (Concentration)。
+    通过注意力机制从实体集合中选择与当前智能体最相关的 k 个实体，
+    并生成激励分支和传递分支的输出。
+    
+    关键属性:
+        n_focus_on: 关注的实体数量
+        skip_connect: 是否使用跳跃连接
+        CT_W_query/key/val: 注意力计算的 Q/K/V 投影矩阵
+        AT_forward_mlp: 传递分支的 MLP
+        CT_motivate_mlp: 激励分支的 MLP
+    """
     def __init__(self, n_focus_on, h_dim, skip_connect=False, skip_connect_dim=0, adopt_selfattn=False):
         super().__init__()
         self.n_focus_on = n_focus_on
@@ -55,11 +80,25 @@ class Concentration(nn.Module):
         self.init_parameters()
 
     def init_parameters(self):
+        """使用均匀分布初始化所有参数。"""
         for param in self.parameters():
             stdv = 1. / math.sqrt(param.size(-1))
             param.data.uniform_(-stdv, stdv)
 
     def forward(self, vs, ve, ve_dead, skip_connect_ze=None, skip_connect_zs=None):
+        """
+        前向传播：计算注意力分数、提取关键实体、生成激励和传递输出。
+        
+        参数:
+            vs: 智能体自身的编码 (..., n_agent, h_dim)
+            ve: 所有实体的编码 (..., n_entity, h_dim)
+            ve_dead: 实体是否无效的掩码
+            skip_connect_ze: 跳跃连接的原始观测实体
+            skip_connect_zs: 跳跃连接的原始观测自身
+        返回:
+            v_C_final: 传递分支的输出（关注实体的融合特征）
+            v_M_final: 激励分支的输出（价值评估用）
+        """
         mask = ve_dead
         Q = torch.matmul(vs, self.CT_W_query) 
         K = torch.matmul(ve, self.CT_W_key) 
@@ -97,6 +136,10 @@ class Concentration(nn.Module):
 
 
 class SimpleAttention(nn.Module):
+    """
+    简化的注意力机制模块。
+    使用可学习的 Q/K/V 投影矩阵进行注意力计算。
+    """
     def __init__(self, h_dim):
         super().__init__()
         self.W_query = nn.Parameter(torch.Tensor(h_dim, h_dim))
@@ -110,6 +153,17 @@ class SimpleAttention(nn.Module):
             param.data.uniform_(-stdv, stdv)
 
     def forward(self, k, q, v, mask=None):
+        """
+        前向传播：计算缩放点积注意力。
+        
+        参数:
+            k: 键 (key)
+            q: 查询 (query)
+            v: 值 (value)
+            mask: 可选掩码，屏蔽无效位置
+        返回:
+            注意力加权后的值
+        """
         Q = torch.matmul(q, self.W_query) 
         K = torch.matmul(k, self.W_key) 
         V = torch.matmul(v, self.W_val)
@@ -123,6 +177,10 @@ class SimpleAttention(nn.Module):
 
 
 class Extraction_Module(nn.Module): # merge by MLP version
+    """
+    特征提取模块：通过自注意力 + MLP 融合智能体间信息。
+    可选是否在 MLP 输出后使用 ReLU 激活。
+    """
     def __init__(self, hidden_dim=128, activate_output=False):
         super().__init__()
         h_dim = hidden_dim
@@ -139,16 +197,37 @@ class Extraction_Module(nn.Module): # merge by MLP version
             print("no activate_output")
 
     def forward(self, agent_enc, mask=None):
+        """
+        前向传播：自注意力计算后拼接原始编码，通过 MLP 融合。
+        
+        参数:
+            agent_enc: 智能体编码，形状为 (..., n_agent, h_dim)
+            mask: 可选掩码
+        返回:
+            融合后的智能体编码
+        """
         attn_out = self.attn(q=agent_enc, k=agent_enc, v=agent_enc, mask=mask)
         concated_attn_result = torch.cat(tensors=(agent_enc, attn_out), dim=-1)
         return self.MLP(concated_attn_result)
 
 
 
-"""
-    network initialize
-"""
 class Net(nn.Module):
+    """
+    主策略网络。
+    支持特性:
+    - DualConc: 双通道集中注意力（当前和历史实体分开处理）
+    - DivTree: 划分树策略分化
+    - FixDoR: 固定分布或随机采样
+    - Skip-connect: 跳跃连接
+    
+    关键属性:
+        AT_obs_encoder: 观测编码器
+        MIX_conc_core_f/h: 当前/历史实体的集中注意力模块
+        AT_get_logit_db: 动作 logits 生成网络
+        CT_get_value: 价值估计网络
+        CT_get_threat: 威胁估计网络
+    """
     def __init__(self, 
                 rawob_dim, 
                 n_action):
@@ -220,8 +299,24 @@ class Net(nn.Module):
         self.apply(weights_init)
         return
 
-    # two ways to support avail_act, but which one is better?
+    # 两种支持 avail_act 的方法，哪种更好？
     def logit2act_old(self, logits_agent_cluster, eval_mode, test_mode, eval_actions=None, avail_act=None):
+        """
+        旧版 logits 转动作函数。
+        将 logits 转换为动作采样，支持可用动作掩码和评估/测试模式。
+        
+        参数:
+            logits_agent_cluster: 动作 logits (..., n_agent, n_action)
+            eval_mode: 是否为评估模式
+            test_mode: 是否为测试模式
+            eval_actions: 评估模式下的预定义动作
+            avail_act: 可用动作掩码
+        返回:
+            act: 选择的动作
+            actLogProbs: 动作对数概率
+            distEntropy: 分布熵（评估模式）
+            probs: 动作概率
+        """
         if avail_act is not None: logits_agent_cluster = torch.where(avail_act>0, logits_agent_cluster, -pt_inf())
         act_dist = Categorical(logits = logits_agent_cluster)
         if not test_mode:  act = act_dist.sample() if not eval_mode else eval_actions
@@ -234,19 +329,39 @@ class Net(nn.Module):
 
     @Args2tensor_Return2numpy
     def act(self, *args, **kargs):
+        """
+        对外暴露的动作生成接口。
+        自动将 numpy 输入转为 tensor，并将结果转回 numpy。
+        根据 dual_conc 标志选择 _act 或 _act_singlec。
+        """
         act = self._act if self.dual_conc else self._act_singlec
         return act(*args, **kargs)
 
     @Args2tensor
     def evaluate_actions(self, *args, **kargs):
+        """
+        评估动作（训练时使用）。
+        自动将 numpy 输入转为 tensor，并传入 eval_mode=True。
+        根据 dual_conc 标志选择 _act 或 _act_singlec。
+        """
         act = self._act if self.dual_conc else self._act_singlec
         return act(*args, **kargs, eval_mode=True)
 
-    # div entity for DualConc models, distincting friend or hostile (present or history)
     def div_entity(self, mat, type=[(0,),# self
                                     (1, 2, 3, 4),     # current
                                     (5, 6, 7, 8, 9),],    # history
                                     n=10):
+        """
+        将实体张量按类型分组划分。
+        用于 DualConc 模型区分自身、当前实体和历史实体。
+        
+        参数:
+            mat: 实体张量
+            type: 分组索引列表
+            n: 实体占位符总数
+        返回:
+            按类型划分的实体元组
+        """
         assert n == self.n_entity_placeholder
         if mat.shape[-2]==n:
             tmp = (mat[..., t, :] for t in type)
@@ -257,6 +372,25 @@ class Net(nn.Module):
         return tmp
 
     def _act(self, obs, test_mode, eval_mode=False, eval_actions=None, avail_act=None):
+        """
+        核心前向传播函数（DualConc 版本）。
+        处理流程:
+        1. 观测归一化
+        2. 实体分组（自身、当前、历史）
+        3. 集中注意力计算
+        4. 动作 logits 生成（可选 DivTree）
+        5. 价值和威胁估计
+        6. 动作采样
+        
+        参数:
+            obs: 原始观测
+            test_mode: 测试模式标志
+            eval_mode: 评估模式标志
+            eval_actions: 评估模式下的预定义动作
+            avail_act: 可用动作掩码
+        返回:
+            根据 eval_mode 返回不同组合的动作/价值/概率等
+        """
         eval_act = eval_actions if eval_mode else None
         others = {}
         if self.use_normalization:
@@ -309,6 +443,22 @@ class Net(nn.Module):
 
 
     def logit2act(self, logits_agent_cluster, eval_mode, test_mode, eval_actions=None, avail_act=None):
+        """
+        FixDoR 版本的 logits 转动作函数。
+        使用 CCategorical 进行采样，支持 FixDoR 策略。
+        
+        参数:
+            logits_agent_cluster: 动作 logits (..., n_agent, n_action)
+            eval_mode: 是否为评估模式
+            test_mode: 是否为测试模式
+            eval_actions: 评估模式下的预定义动作
+            avail_act: 可用动作掩码
+        返回:
+            act: 选择的动作
+            actLogProbs: 动作对数概率
+            distEntropy: 分布熵（评估模式）
+            probs: 动作概率
+        """
         if avail_act is not None: logits_agent_cluster = torch.where(avail_act>0, logits_agent_cluster, -pt_inf())
 
         act_dist = self.ccategorical.feed_logits(logits_agent_cluster)
@@ -333,4 +483,13 @@ class Net(nn.Module):
 
     @staticmethod
     def _get_act_log_probs(distribution, action):
+        """
+        计算动作在给定分布下的对数概率。
+        
+        参数:
+            distribution: 概率分布
+            action: 动作索引
+        返回:
+            动作的对数概率
+        """
         return distribution.log_prob(action.squeeze(-1)).unsqueeze(-1)

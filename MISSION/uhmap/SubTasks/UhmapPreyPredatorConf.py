@@ -1,3 +1,7 @@
+"""
+模块：UhmapPreyPredator 子任务配置
+定义捕食者-猎物场景的智能体列表。
+"""
 
 class SubTaskConfig():
     agent_list = [

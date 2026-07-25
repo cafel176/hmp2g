@@ -1,3 +1,7 @@
+"""
+模块：UhmapEscape 子任务
+逃脱场景，部分智能体需要逃脱另一方的追击。
+"""
 import json, copy, re, os, inspect, os
 import numpy as np
 from UTIL.tensor_ops import my_view, repeat_at

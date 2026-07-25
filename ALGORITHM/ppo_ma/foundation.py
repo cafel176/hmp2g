@@ -1,3 +1,10 @@
+"""
+foundation.py - PPO 多智能体算法基础框架（ppo_ma 版本）
+
+ppo_ma (PPO Multi-Agent) 算法的核心框架。
+实现了基于 PPO 的多智能体强化学习训练。
+"""
+
 import os, time, torch, traceback, shutil
 import numpy as np
 from UTIL.colorful import *

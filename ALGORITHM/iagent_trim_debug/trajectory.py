@@ -1,3 +1,10 @@
+"""
+trajectory.py - iagent_trim_debug 轨迹管理与 GAE 计算
+
+实现完整的轨迹管理框架，支持轨迹记录、GAE 优势计算、
+奖励前推机制等。
+"""
+
 # cython: language_level=3
 from config import GlobalConfig
 import numpy as np

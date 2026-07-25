@@ -1,3 +1,7 @@
+"""
+PPO 训练模块（conc_4hist 版本）
+实现 PPO 算法训练逻辑，支持 4 帧历史观测场景。
+"""
 import torch, math  # v
 import torch.nn as nn
 import torch.nn.functional as F

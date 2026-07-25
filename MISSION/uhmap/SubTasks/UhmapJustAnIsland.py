@@ -1,3 +1,7 @@
+"""
+模块：UhmapJustAnIsland 子任务
+孤岛场景，飞机编队需要在孤岛环境中执行任务。
+"""
 import json, copy, re, os, inspect, os
 import numpy as np
 from UTIL.tensor_ops import my_view, repeat_at

@@ -1,3 +1,9 @@
+"""
+ppo_sampler.py - 轨迹池采样器（ppo_ma 版本）
+
+ppo_ma 算法的轨迹采样器。
+"""
+
 import torch, math, traceback
 import torch.nn as nn
 import torch.nn.functional as F

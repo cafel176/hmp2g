@@ -1,3 +1,9 @@
+"""
+callbacks.py - SB3 回调函数
+
+实现训练回调函数，用于训练过程中的监控和干预。
+"""
+
 import os
 import warnings
 from abc import ABC, abstractmethod

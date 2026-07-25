@@ -1,3 +1,9 @@
+"""
+buffers.py - 经验回放缓冲区
+
+实现多种经验回放缓冲区，包括 RolloutBuffer 和 ReplayBuffer。
+"""
+
 import warnings
 from abc import ABC, abstractmethod
 from typing import Dict, Generator, Optional, Union

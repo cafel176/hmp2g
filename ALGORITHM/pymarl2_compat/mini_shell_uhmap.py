@@ -1,3 +1,9 @@
+"""
+mini_shell_uhmap.py - PyMARL2 迷你环境包装器
+
+为 pymarl2 提供简化的 UHMap 环境接口。
+"""
+
 import numpy as np
 import importlib
 from config import GlobalConfig

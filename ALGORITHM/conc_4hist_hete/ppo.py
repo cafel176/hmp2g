@@ -1,3 +1,7 @@
+"""
+PPO 训练模块（conc_4hist_hete 版本）
+实现 PPO 训练逻辑，支持异构智能体场景。
+"""
 import torch, math, traceback
 import torch.nn as nn
 import torch.nn.functional as F

@@ -1,3 +1,9 @@
+"""
+uhmap_flag.py - UHMap 旗帜模式脚本 AI
+
+实现 UHMap 旗帜争夺模式的脚本 AI 策略。
+"""
+
 import copy
 import numpy as np
 from UTIL.tensor_ops import distance_mat_between

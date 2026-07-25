@@ -1,9 +1,23 @@
+"""
+模块：脚本化 AI 策略（cheat_script_ai）
+为 DCA 环境中的红方（攻击方）提供基于聚类的编队协同攻击策略。
+包含：距离矩阵计算、DBSCAN 态势评估、k-means 分组、匈牙利指派等算法。
+"""
 import numpy as np
 from scipy.optimize import linear_sum_assignment
 from scipy.cluster.vq import kmeans2
 from sklearn.cluster import DBSCAN
 
 def distance_matrix_AB(A, B):
+    """计算两个点集 A 和 B 之间的两两欧氏距离矩阵。
+    
+    Args:
+        A: 形状为 (..., Na, 2) 的点集，最后一维为 2D 坐标。
+        B: 形状为 (..., Nb, 2) 的点集。
+    
+    Returns:
+        形状为 (..., Na, Nb) 的距离矩阵。
+    """
     assert A.shape[-1] == 2 # assert 2D situation
     assert B.shape[-1] == 2 # assert 2D situation
     n_A_subject = A.shape[-2]
@@ -16,6 +30,14 @@ def distance_matrix_AB(A, B):
     return dis
 
 class CheatScriptAI():
+    """脚本化 AI 基类，提供基于聚类的编队协同攻击策略。
+    
+    核心方法：
+        attackers_policy_1: 大规模集群协同策略主入口。
+        get_groups: 通过 k-means 对我方智能体进行分组。
+    
+    算法流程：态势评估（DBSCAN 聚类）→ 我方分组（k-means）→ 目标指派（匈牙利算法）→ 编队运动。
+    """
     def attackers_policy_1(self, attackers_agent, guard_agents):
         '''
         大规模集群协同策略

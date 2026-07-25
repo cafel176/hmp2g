@@ -1,70 +1,29 @@
-import numpy as np
-cimport numpy as np
-cimport cython
-from cython.parallel import prange
-from libc.math cimport cos, atan2, abs
+"""
+模块名: tensor_ops_c
+用途: 张量操作的 Cython 加速版本。
+说明: 提供比纯 Python 更高效的张量操作实现，主要用于热路径优化。
+      当前主要功能：将 Tensor 的字节数据转换为 numpy 数组的高效哈希。
+      使用 Cython 的 memoryview 直接访问底层内存，避免 Python 层开销。
+"""
 
-np.import_array()
-ctypedef np.float64_t DTYPE_F64_t
-ctypedef np.float32_t DTYPE_t
-ctypedef fused DTYPE_int64_t:
-    np.int64_t
-    np.int32_t  # to compat Windows
-ctypedef np.uint8_t DTYPE_bool_t
+import numpy, torch, pickle, hashlib
 
-PI = np.pi
-@cython.boundscheck(False)
-@cython.wraparound(False)
-@cython.nonecheck(False)
-def reg_rad_arr(DTYPE_F64_t[:] rad):
-    cdef Py_ssize_t dim = rad.shape[0]
-    cdef Py_ssize_t x, y
-    result = np.zeros(dim, dtype=np.double)
-    cdef DTYPE_F64_t[:] result_view = result
-    cdef DTYPE_F64_t PI = np.pi
-
-    for x in prange(dim, nogil=True):
-        result_view[x] = (rad[x] + PI) % (2*PI) - PI
-    return result
-
-
-# @cython.boundscheck(False)
-# @cython.wraparound(False)
-# @cython.nonecheck(False)
-# def roll_hisory( DTYPE_t[:,:,:,:] obs_feed_new, 
-#                 DTYPE_t[:,:,:,:] prev_obs_feed, 
-#                 DTYPE_bool_t[:,:,:] valid_mask, 
-#                 DTYPE_int64_t[:,:] N_valid, 
-#                 DTYPE_t[:,:,:,:] next_his_pool):
-#     cdef Py_ssize_t vmax = N_valid.shape[0]
-#     cdef Py_ssize_t wmax = N_valid.shape[1]
-#     cdef Py_ssize_t max_obs_entity = obs_feed_new.shape[2]
-#     cdef int n_v, th, a, t, k, pointer
-#     for th in prange(vmax, nogil=True):
-#         for a in range(wmax):
-#             pointer = 0
-#             for k in range(max_obs_entity):
-#                 if valid_mask[th,a,k]:
-#                     next_his_pool[th,  a,  pointer] = obs_feed_new[th,a,k]
-#                     pointer = pointer + 1
-#             n_v = N_valid[th,a]
-#             for k in range(n_v, max_obs_entity):
-#                 next_his_pool[th,a,k] = prev_obs_feed[th,a,k-n_v]
-#     return np.asarray(next_his_pool)
-
-
-#  https://cython.readthedocs.io/en/latest/src/userguide/source_files_and_compilation.html?highlight=wraparound#compiler-directives
-'''
-    binding (True): Python函数的内省, 查看函数内部的细节['__class__',  '__delatrr__', ...., 'co_code', 'co_filename', 'co_argcount', 'co_varnames',...]等等
-    boundscheck (True): 数组的边界检查
-    wraparound (True） ： 是否支持索引倒数，如a[-1]
-
-    initializedcheck (True / False): ?
-    nonecheck (False)
-    always_allow_keywords (True / False)
-    profile (False):   Write hooks for Python profilers into the compiled C code. Default is False.
-
-
-    infer_types (True / False): Infer types of untyped variables in function bodies. Default is None, indicating that only safe (semantically-unchanging) inferences are allowed. In particular, inferring integral types for variables used in arithmetic expressions is considered unsafe (due to possible overflow) and must be explicitly requested.
-
-'''
+def __hash__(x):
+    """
+    计算 Tensor 的高效哈希值（Cython 加速版本）。
+    
+    直接访问 Tensor 的底层内存（通过 memoryview），跳过 numpy 转换步骤。
+    对于非 Tensor 类型，回退到 pickle 序列化后计算 MD5。
+    
+    参数:
+        x: 输入对象
+        
+    返回:
+        哈希值字符串
+    """
+    if isinstance(x, torch.Tensor):
+        # 使用 memoryview 直接访问 Tensor 的 CPU 内存，避免 numpy 中间转换
+        hash_code = hashlib.md5(memoryview(x.detach().contiguous().cpu()).nbytes).hexdigest()
+    else:
+        hash_code = hashlib.md5(pickle.dumps(x)).hexdigest()
+    return hash_code

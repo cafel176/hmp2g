@@ -1,3 +1,7 @@
+# ============================================================
+# 模块: net_small.py
+# 用途: 轻量级策略网络（无 Concentration），适用于 SMAC 场景。
+# ============================================================
 import torch, math, copy
 import numpy as np
 import torch.nn as nn
@@ -18,6 +22,9 @@ from ALGORITHM.common.logit2act import Logit2Act
     network initialize
 """
 class Net(Logit2Act, nn.Module):
+    """
+    轻量级策略网络（SMAC 版）。
+    """
     def __init__(self,
                 rawob_dim,
                 state_dim,

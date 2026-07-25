@@ -1,3 +1,8 @@
+"""
+环境交互包装模块（conc 版本）
+定义 ShellEnvWrapper 类，包装算法与多智能体环境之间的交互接口。
+处理观测预处理、动作分发和状态管理。
+"""
 import os, torch
 import numpy as np
 from UTIL.colorful import *
@@ -8,6 +13,17 @@ from config import GlobalConfig
 
 
 class ShellEnvWrapper(object):
+    """环境交互包装器
+    
+    包装算法核心与多智能体环境之间的交互逻辑。
+    负责观测预处理（NaN 处理、维度变换）、
+    动作分发和状态追踪。
+    
+    关键属性:
+        n_agent (int): 智能体数量
+        n_thread (int): 并行线程数
+        RL_functional: 算法核心功能对象
+    """
     def __init__(self, n_agent, n_thread, space, mcv, RL_functional, 
                                           alg_config, ScenarioConfig):
         self.n_agent = n_agent

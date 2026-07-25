@@ -1,3 +1,11 @@
+"""
+模块名: mprofile
+用途: 实验批量执行脚本（示例/模板）。
+说明: 提供了一个完整的批量实验配置和执行示例。通过定义基础配置和覆盖参数，
+      批量生成多个实验运行的 JSON 配置文件，然后使用多线程并发执行这些实验。
+      支持本地执行和远程执行模式。
+"""
+
 import subprocess
 import threading
 import copy, os
@@ -5,17 +13,17 @@ import time
 import json
 from UTIL.colorful import *
 # test sync to github
-# ubuntu command to kill process: kill -9 $(ps -ef | grep fuqingxu |grep python | grep -v grep | awk '{print $ 2}')
+# ubuntu command to kill process: kill -9 $(ps -ef | fuqingxu |grep python | grep -v grep | awk '{print $ 2}')
 
-arg_base = ['python', 'main.py']
-log_dir = '%s/'%time.strftime("%Y-%m-%d-%H-%M-%S", time.localtime())
-run_group = "bench"
-# base_conf = 'train.json'
+# ----- 基础参数配置 -----
+arg_base = ['python', 'main.py']                                # 基本执行命令
+log_dir = '%s/'%time.strftime("%Y-%m-%d-%H-%M-%S", time.localtime())  # 日志目录（以时间命名）
+run_group = "bench"                                              # 运行组名
+n_run = 4                                                        # 实验运行次数
 
-n_run = 4
+n_run_mode = ['local', 'remote']                                 # 执行模式列表
 
-n_run_mode = ['local', 'remote']
-
+# 覆盖参数配置：每个参数对应 n_run 个值
 conf_override = {
     "config.py->GlobalConfig-->note":       
                 [
@@ -46,7 +54,6 @@ conf_override = {
                     "cuda:1",
                     "cuda:2",
                     "cuda:3", 
-
                 ],
     "config.py->GlobalConfig-->gpu_party":       
                 [
@@ -55,31 +62,27 @@ conf_override = {
                     "off",
                     "off",
                 ],
-
 }
 
-
-
+# 基础配置模板
 base_conf = {
     "config.py->GlobalConfig": {
-        # please checkout config.py for information
-        "note": "example experiment",                   # in case you forget the purpose of this trainning session, write a note
-        "env_name": "collective_assault",                # which environment, see ./MISSION/env_router.py
-        "env_path": "MISSION.collective_assault",       # path of environment
-        "draw_mode": "Img",                             # activate data plotting (Tensorboard is not used because I do not like it)
-        "num_threads": "64",                            # run N parallel envs, a 'env' is refered to as a 'thread'
-        "report_reward_interval": "64",                 # reporting interval
-        "test_interval": "2048",                        # test every $test_interval episode
-        "fold": "1",                                    # this 'folding' is designed for IPC efficiency, you can thank python GIL for such a strange design... 
-        "seed": 22222222,                                   # seed controls pytorch and numpy
-        "backup_files": [                               # backup files, pack them up
+        "note": "example experiment",
+        "env_name": "collective_assault",
+        "env_path": "MISSION.collective_assault",
+        "draw_mode": "Img",
+        "num_threads": "64",
+        "report_reward_interval": "64",
+        "test_interval": "2048",
+        "fold": "1",
+        "seed": 22222222,
+        "backup_files": [
             "example.jsonc",
             "ALGORITHM/conc",
             "MISSION/collective_assault/envs/collective_assault_env.py"
         ],
-        "device": "cuda:0",                             # choose from 'cpu' (no GPU), 'cuda' (auto select GPU), 'cuda:3' (manual select GPU) 
-        # GPU memory is precious! assign multiple training process to a 'party', then they will share GPU memory 
-        "gpu_party": "Cuda0-Party0",                     # default is 'off', 
+        "device": "cuda:0",
+        "gpu_party": "Cuda0-Party0",
         "upload_after_test": True
     },
 
@@ -90,7 +93,6 @@ base_conf = {
     },
 
     "MISSION.collective_assault.collective_assault_parallel_run.py->ScenarioConfig": {
-        # please checkout ./MISSION/collective_assault/collective_assault_parallel_run.py for information
         "size": "5",
         "random_jam_prob": 0.05,
         "introduce_terrain": "True",
@@ -119,8 +121,10 @@ base_conf = {
     }
 }
 
-
+# 注意：下划线在终端显示效果不好
 assert '_' not in run_group, ('下划线的显示效果不好')
+
+# 创建实验日志和 JSON 配置目录
 exp_log_dir = log_dir+'exp_log'
 if not os.path.exists('PROFILE/%s'%exp_log_dir):
     os.makedirs('PROFILE/%s'%exp_log_dir)
@@ -128,7 +132,7 @@ exp_json_dir = log_dir+'exp_json'
 if not os.path.exists('PROFILE/%s'%exp_json_dir):
     os.makedirs('PROFILE/%s'%exp_json_dir)
 
-
+# 生成 n_run 份配置文件
 new_json_paths = []
 for i in range(n_run):
     conf = copy.deepcopy(base_conf)
@@ -142,16 +146,7 @@ for i in range(n_run):
     print(conf)
     new_json_paths.append(new_json_path)
 
-
-
-
-
-
-
-
-
-
-
+# 构建最终命令行参数列表
 final_arg_list = []
 printX = [print红,print绿,print黄,print蓝,print紫,print靛,print亮红,print亮绿,print亮黄,print亮蓝,print亮紫,print亮靛]
 
@@ -163,12 +158,25 @@ for ith_run in range(n_run):
     print('')
 
 def worker(ith_run):
+    """
+    工作线程函数：执行指定索引的实验。
+    将输出重定向到日志文件。
+    
+    参数:
+        ith_run: 实验运行索引
+    """
     log_path = open('PROFILE/%s/run-%d.log'%(exp_log_dir, ith_run+1), 'w+')
     printX[ith_run%len(printX)](final_arg_list[ith_run])
     res = subprocess.run(final_arg_list[ith_run], stdout=log_path, stderr=log_path)
     print('worker end')
 
 def clean_process(pid):
+    """
+    清理指定 PID 的进程及其所有子进程。
+    
+    参数:
+        pid: 进程 ID
+    """
     import psutil
     parent = psutil.Process(pid)
     for child in parent.children(recursive=True):
@@ -182,22 +190,24 @@ def clean_process(pid):
     parent.kill()
 
 def clean_up():
+    """清理当前进程的所有子进程"""
     print亮红('clean up!')
-    parent_pid = os.getpid()   # my example
+    parent_pid = os.getpid()
     clean_process(parent_pid)
 
-
 if __name__ == '__main__':
-        
+    # 用户确认执行
     input('确认执行？')
     input('确认执行！')
 
+    # 倒计时
     t = 0
     while (t >= 0):
         print('运行倒计时：', t)
         time.sleep(1)
         t -= 1
 
+    # 启动多线程并行执行实验
     threads = [ threading.Thread( target=worker,args=(ith_run,) ) for ith_run in range(n_run) ]
     for thread in threads:
         thread.setDaemon(True)
@@ -210,6 +220,8 @@ if __name__ == '__main__':
 
     from atexit import register
     register(clean_up)
+    
+    # 监控所有线程是否执行完毕
     while True:
         is_alive = [thread.is_alive() for thread in threads]
         if any(is_alive):

@@ -1,3 +1,7 @@
+"""
+模块：UhmapCarrier 子任务配置
+定义运输车场景的智能体列表（运输车 + 小型无人机）。
+"""
 
 class SubTaskConfig():
     agent_list = [

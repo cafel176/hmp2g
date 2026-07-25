@@ -1,3 +1,9 @@
+"""
+assignment.py - 脚本 AI 任务分配模块
+
+实现基于规则的智能体任务分配算法，包括目标选择、角色分配等。
+"""
+
 import copy
 import random
 import numpy as np

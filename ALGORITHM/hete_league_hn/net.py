@@ -1,3 +1,10 @@
+"""
+net.py - 策略网络与评论家网络定义（hete_league_hn 版本）
+
+定义了 Actor 和 Critic 网络结构。
+hete_league_hn 变体：使用 HyperNet 处理异构特征的版本。
+"""
+
 import torch, math, copy
 import numpy as np
 import torch.nn as nn

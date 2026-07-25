@@ -1,3 +1,10 @@
+"""
+foundation.py - 随机策略基础框架
+
+实现随机策略算法，用于对比实验和基准测试。
+智能体随机选择动作，不进行学习。
+"""
+
 import numpy as np
 from UTIL.colorful import *
 from UTIL.tensor_ops import my_view, __hash__

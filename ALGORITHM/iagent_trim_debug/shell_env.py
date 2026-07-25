@@ -1,3 +1,10 @@
+"""
+shell_env.py - iagent_trim_debug 环境交互包装器
+
+负责将独立智能体与底层环境进行对接。
+处理观测格式转换、动作转换、轨迹历史管理等。
+"""
+
 import os, torch
 import numpy as np
 try: 

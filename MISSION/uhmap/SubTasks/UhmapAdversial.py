@@ -1,3 +1,7 @@
+"""
+模块：UhmapAdversial 子任务
+对抗场景子任务，支持两队在 UHMap 环境中对抗。
+"""
 import json, copy, re, inspect, os
 import numpy as np
 from UTIL.tensor_ops import my_view, repeat_at

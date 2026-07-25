@@ -1,3 +1,9 @@
+"""
+manual.py - 手动控制 AI
+
+实现人工手动控制的 AI 接口。
+"""
+
 import numpy as np
 from UTIL.tensor_ops import my_view, copy_clone
 try:

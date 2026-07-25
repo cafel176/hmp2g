@@ -1,3 +1,7 @@
+# ============================================================
+# 模块: stage_planner.py
+# 用途: 阶段规划器。
+# ============================================================
 import math
 import numpy as np
 from .foundation import AlgorithmConfig
@@ -16,6 +20,9 @@ class PolicyRsnConfig:
     lockPrInOneBatch = False
 
 class StagePlanner:
+    """
+    阶段规划器。
+    """
     def __init__(self, n_agent, mcv) -> None:
         if AlgorithmConfig.use_policy_resonance:
             self.resonance_active = True

@@ -1,3 +1,8 @@
+# ============================================================
+# 模块: shell_env_without_conc.py
+# 用途: 环境交互封装层（无 conc 版本），
+#       不支持 Concentration 模块，仅提供基本观测预处理。
+# ============================================================
 import numpy as np
 from UTIL.colorful import *
 from UTIL.tensor_ops import my_view, __hash__, repeat_at, np_one_hot

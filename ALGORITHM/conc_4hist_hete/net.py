@@ -1,3 +1,7 @@
+"""
+网络定义模块（conc_4hist_hete 版本）
+定义策略网络 Net，支持异构智能体（不同类型）的策略和价值估计。
+"""
 import torch, math, copy
 import numpy as np
 import torch.nn as nn

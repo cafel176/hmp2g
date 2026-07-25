@@ -1,3 +1,7 @@
+# ============================================================
+# 模块: formation_execution.py
+# 用途: 编队执行模块，计算编队动作和目标位置。
+# ============================================================
 import numpy as np
 from UTIL.tensor_ops import my_view, Args2tensor_Return2numpy, Args2tensor, repeat_at, np_softmax, gather_righthand
 try: 

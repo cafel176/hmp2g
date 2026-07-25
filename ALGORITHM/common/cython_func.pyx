@@ -1,3 +1,7 @@
+"""
+Cython 加速函数模块
+提供使用 Cython 编写的性能关键函数，通过 prange 并行加速。
+"""
 import numpy as np
 cimport numpy as np
 cimport cython
@@ -20,6 +24,21 @@ def roll_hisory( DTYPE_float[:,:,:,:] obs_feed_new,
                 DTYPE_bool_t[:,:,:] valid_mask, 
                 DTYPE_int64_t[:,:] N_valid, 
                 DTYPE_float[:,:,:,:] next_his_pool):
+    """滚动更新历史观测池（Cython 加速）
+    
+    将新的观测数据填入历史池，并将旧数据向后推移。
+    使用 prange 进行多线程并行加速。
+    
+    参数:
+        obs_feed_new: 新的观测数据，形状 (thread, agent, entity, feat)
+        prev_obs_feed: 之前的历史观测，形状同上
+        valid_mask: 有效实体掩码，形状 (thread, agent, entity)
+        N_valid: 每个线程智能体的有效实体数，形状 (thread, agent)
+        next_his_pool: 输出的历史池，形状 (thread, agent, max_entity, feat)
+        
+    返回:
+        np.ndarray: 更新后的历史池
+    """
     # how many threads
     cdef Py_ssize_t vmax = N_valid.shape[0]
     # how many agents

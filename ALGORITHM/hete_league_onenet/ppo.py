@@ -1,3 +1,10 @@
+"""
+ppo.py - PPO 训练器实现（hete_league_onenet 版本）
+
+实现了 Proximal Policy Optimization (PPO) 训练算法。
+hete_league_onenet 变体。
+"""
+
 import torch, math, traceback
 import torch.nn as nn
 import torch.nn.functional as F

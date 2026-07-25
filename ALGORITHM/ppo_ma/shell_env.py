@@ -1,3 +1,9 @@
+"""
+shell_env.py - 环境交互包装器（ppo_ma 版本）
+
+ppo_ma 算法的环境交互包装器。
+"""
+
 import importlib
 import numpy as np
 from config import GlobalConfig

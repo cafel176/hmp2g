@@ -1,3 +1,9 @@
+"""
+ccategorical.py - 自定义分类分布采样模块（ppo_ma 版本）
+
+ppo_ma (PPO Multi-Agent) 算法的分类分布采样模块。
+"""
+
 from torch.distributions.categorical import Categorical
 import torch
 from .foundation import AlgorithmConfig

@@ -1,3 +1,9 @@
+"""
+shell_env.py - 环境交互包装器（ppo_ma_mathdb 版本）
+
+ppo_ma_mathdb 算法的环境交互包装器。
+"""
+
 import numpy as np
 from UTIL.colorful import *
 from UTIL.tensor_ops import my_view, __hash__, repeat_at

@@ -1,3 +1,7 @@
+# ============================================================
+# 模块: ppo.py
+# 用途: PPO 训练器（SMAC 版）。
+# ============================================================
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
@@ -11,6 +15,9 @@ from ALGORITHM.common.ppo_sampler import TrajPoolSampler
 
 
 class PPO():
+    """
+    PPO 训练器（SMAC 版）。
+    """
     def __init__(self, policy_and_critic, cfg, mcv=None):
         self.policy_and_critic = policy_and_critic
         self.cfg = cfg

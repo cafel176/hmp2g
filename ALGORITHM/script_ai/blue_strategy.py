@@ -1,3 +1,9 @@
+"""
+blue_strategy.py - 蓝方策略 AI
+
+实现蓝方阵营的作战策略和决策逻辑。
+"""
+
 import numpy as np
 import math
 

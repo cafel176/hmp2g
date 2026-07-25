@@ -1,3 +1,8 @@
+"""
+模块：simple_formation 编队场景
+智能体需要围绕一个中心地标形成圆形编队。
+使用角度排序和匈牙利算法进行最优位置匹配。
+"""
 import numpy as np
 from ..core import World, Agent, Landmark
 from ..scenario import BaseScenario
@@ -5,28 +10,20 @@ from scipy.optimize import linear_sum_assignment
 
 
 def get_thetas(poses):
-    # compute angle (0,2pi) from horizontal
     thetas = [None]*len(poses)
     for i in range(len(poses)):
-        # (y,x)
         thetas[i] = find_angle(poses[i])
     return thetas
 
 
 def find_angle(pose):
-    # compute angle from horizontal
     angle = np.arctan2(pose[1], pose[0])
     if angle<0:
         angle += 2*np.pi
     return angle
 
-class ScenarioConfig(object):  
-    '''
-        ScenarioConfig: This config class will be 'injected' with new settings from JSONC.
-        (E.g., override configs with ```python main.py --cfg example.jsonc```)
-        (As the name indicated, ChainVars will change WITH vars it 'chained_with' during config injection)
-        (please see UTIL.config_args to find out how this advanced trick works out.)
-    '''
+class ScenarioConfig(object):
+    '''编队场景配置类'''
     num_agents = 9
     num_landmarks = 3
     dist_threshold = 0.1
@@ -35,10 +32,9 @@ class ScenarioConfig(object):
 
 class Scenario(BaseScenario):
     def __init__(self, num_agents=4, dist_threshold=0.1, arena_size=1, identity_size=0, process_id=-1):
-        # assert num_agents == 9
         self.num_agents = ScenarioConfig.num_agents
-        self.target_radius = 0.5 # fixing the target radius for now  
-        self.ideal_theta_separation = (2*np.pi)/self.num_agents # ideal theta difference between two agents 
+        self.target_radius = 0.5
+        self.ideal_theta_separation = (2*np.pi)/self.num_agents
         self.arena_size = arena_size
         self.dist_thres = 0.05
         self.theta_thres = 0.1
@@ -46,13 +42,11 @@ class Scenario(BaseScenario):
 
     def make_world(self):
         world = World()
-        # set any world properties first
         world.dim_c = 2
         num_agents = self.num_agents
         num_landmarks = 3
         world.collaborative = False
         
-        # add agents
         world.agents = [Agent(iden=i) for i in range(num_agents)]
         for i, agent in enumerate(world.agents):
             agent.name = 'agent %d' % i
@@ -61,7 +55,6 @@ class Scenario(BaseScenario):
             agent.size = 0.05
             agent.adversary = False
         
-        # add landmarks
         world.landmarks = [Landmark() for i in range(num_landmarks)]
         for i, landmark in enumerate(world.landmarks):
             landmark.name = 'landmark %d' % i
@@ -69,29 +62,22 @@ class Scenario(BaseScenario):
             landmark.movable = False
             landmark.size = 0.03
 
-        # make initial conditions
         self.reset_world(world)
         world.dists = []
         return world
 
     def reset_world(self, world):
-        # random properties for agents
-        # colors = [np.array([0,0,0.1]), np.array([0,1,0]), np.array([0,0,1]), np.array([1,1,0]), np.array([1,0,0])]
         for i, agent in enumerate(world.agents):
             agent.color = np.array([0.35, 0.35, 0.85])
-            # agent.color = colors[i]
 
-        # random properties for landmarks
         for i, landmark in enumerate(world.landmarks):
             landmark.color = np.array([0.25, 0.25, 0.25])
         
-        # set random initial states
         for agent in world.agents:
             agent.state.p_pos = np.random.uniform(-self.arena_size, self.arena_size, world.dim_p)
             agent.state.p_vel = np.zeros(world.dim_p)
             agent.state.c = np.zeros(world.dim_c)
         for i, landmark in enumerate(world.landmarks):
-            # bound on the landmark position less than that of the environment for visualization purposes
             landmark.state.p_pos = np.random.uniform(-.5*self.arena_size, .5*self.arena_size, world.dim_p)
             landmark.state.p_vel = np.zeros(world.dim_p)
 
@@ -103,7 +89,6 @@ class Scenario(BaseScenario):
             landmark_pose = world.landmarks[0].state.p_pos
             relative_poses = [agent.state.p_pos - landmark_pose for agent in world.agents]
             thetas = get_thetas(relative_poses)
-            # anchor at the agent with min theta (closest to the horizontal line)
             theta_min = min(thetas)
             expected_poses = [landmark_pose + self.target_radius * np.array(
                               [np.cos(theta_min + i*self.ideal_theta_separation), 
@@ -111,7 +96,6 @@ class Scenario(BaseScenario):
                               for i in range(self.num_agents)]
             
             dists = np.array([[np.linalg.norm(a.state.p_pos - pos) for pos in expected_poses] for a in world.agents])
-            # optimal 1:1 agent-landmark pairing (bipartite matching algorithm)
             self.delta_dists = self._bipartite_min_dists(dists) 
             world.dists = self.delta_dists
 
@@ -126,7 +110,6 @@ class Scenario(BaseScenario):
         return min_dists
     
     def observation(self, agent, world):
-        # positions of all entities in this agent's reference frame
         entity_pos = [entity.state.p_pos - agent.state.p_pos for entity in world.landmarks]
         index_onehot = np.zeros(shape=(9,), dtype=int)
         index_onehot[agent.iden] = 1

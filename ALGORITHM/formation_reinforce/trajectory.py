@@ -1,4 +1,8 @@
 # cython: language_level=3
+# ============================================================
+# 模块: trajectory.py
+# 用途: 轨迹管理模块（编队版），包含编队奖励计算。
+# ============================================================
 from config import GlobalConfig
 import numpy as np
 from numpy.core.numeric import indices
@@ -12,7 +16,9 @@ def _flatten_helper(T, N, _tensor):
 
 
 class trajectory(TRAJ_BASE):
-
+    """
+    单条轨迹数据结构（编队版）。
+    """
     def __init__(self, traj_limit, env_id, mcv):
         super().__init__(traj_limit, env_id)
         self.reference_track_name = 'value'
@@ -144,6 +150,9 @@ class trajectory(TRAJ_BASE):
 
 
 class TrajPoolManager(object):
+    """
+    轨迹池管理器。
+    """
     def __init__(self, n_pool):
         self.n_pool =  n_pool
         self.cnt = 0
@@ -173,6 +182,9 @@ class TrajPoolManager(object):
 '''
 
 class TrajManagerBase(object):
+    """
+    轨迹管理器基类。
+    """
     def __init__(self, n_env, traj_limit):
         self.n_env = n_env
         self.traj_limit = traj_limit
@@ -234,6 +246,9 @@ class TrajManagerBase(object):
 
 
 class BatchTrajManager(TrajManagerBase):
+    """
+    批量轨迹管理器。
+    """
     def __init__(self, n_env, traj_limit, trainer_hook):
         super().__init__(n_env, traj_limit)
         self.trainer_hook = trainer_hook

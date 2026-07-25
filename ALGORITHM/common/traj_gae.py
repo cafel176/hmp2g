@@ -1,3 +1,8 @@
+"""
+轨迹与 GAE 计算模块
+定义 trajectory（轨迹类，含 GAE 计算）和 TrajManagerBase/BatchTrajManager（轨迹管理器）。
+提供强化学习中的轨迹存储、GAE（广义优势估计）计算和批处理管理功能。
+"""
 # cython: language_level=3
 import numpy as np
 from ALGORITHM.common.traj import TRAJ_BASE
@@ -6,20 +11,49 @@ from UTIL.colorful import *
 from UTIL.tensor_ops import my_view, repeat_at, gather_righthand
 
 class trajectory(TRAJ_BASE):
+    """轨迹类（含 GAE 计算）
+    
+    继承自 TRAJ_BASE，增加死智能体掩码处理、奖励前推、
+    威胁度计算和 GAE（广义优势估计）回报计算。
+    
+    关键属性:
+        agent_alive_reference (str): 智能体存活状态的数据键名
+        alg_cfg: 算法配置对象（含 gamma、tau 等 GAE 参数）
+        need_reward_bootstrap (bool): 是否需要奖励引导
+    """
     dead_mask_check = True  # confirm mask ok
     def __init__(self, traj_limit, env_id, alg_cfg):
+        """初始化轨迹类
+        
+        参数:
+            traj_limit (int): 轨迹长度上限
+            env_id (int): 环境 ID
+            alg_cfg: 算法配置对象
+        """
         super().__init__(traj_limit, env_id)
         self.agent_alive_reference = 'alive'
         self.alg_cfg = alg_cfg
 
     def early_finalize(self):
+        """提前结束轨迹（当 episode 未自然结束时调用）"""
         assert not self.readonly_lock   # unfinished traj
         self.need_reward_bootstrap = True
 
     def set_terminal_obs(self, tobs):
+        """设置终止观测
+        
+        参数:
+            tobs: 终止时刻的观测数据
+        """
         self.tobs = copy.deepcopy(tobs)
 
     def cut_tail(self):
+        """裁剪轨迹尾部
+        
+        在父类裁剪基础上，根据智能体存活状态删除无效时间点。
+        如果智能体全部死亡，将轨迹标记为废弃。
+        对无效时间点，将奖励向前推移。
+        """
         # 删去多余的预留空间
         super().cut_tail()
         TJ = lambda key: getattr(self, key)
@@ -52,24 +86,38 @@ class trajectory(TRAJ_BASE):
         return
 
     def reward_push_forward(self, dead_mask):
-        # self.new_reward = self.reward.copy()
+        """将死亡时间点的奖励向前推移
+        
+        当智能体在某个时间点死亡时，该时间点的奖励需要被推移到前一个时间点。
+        支持是否使用 gamma 折现。
+        
+        参数:
+            dead_mask: 死亡掩码，形状 (time, agent)，True 表示该时间点已死亡
+        """
         if self.alg_cfg.gamma_in_reward_forwarding:
             gamma = self.alg_cfg.gamma_in_reward_forwarding_value 
+            # 从后向前遍历，将死亡帧的奖励乘以 gamma 后加到前一帧
             for i in reversed(range(self.time_pointer)):
                 if i==0: continue
-                self.reward[i-1] += np.where(dead_mask[i], self.reward[i]*gamma, 0)  # if dead_mask[i]==True, this frame is invalid, move reward forward, set self.reward[i] to 0
-                self.reward[i]    = np.where(dead_mask[i], 0, self.reward[i])        # if dead_mask[i]==True, this frame is invalid, move reward forward, set self.reward[i] to 0
-
+                self.reward[i-1] += np.where(dead_mask[i], self.reward[i]*gamma, 0)
+                self.reward[i]    = np.where(dead_mask[i], 0, self.reward[i])
         else:
+            # 不带 gamma 折现的奖励推移
             for i in reversed(range(self.time_pointer)):
                 if i==0: continue
-                self.reward[i-1] += np.where(dead_mask[i], self.reward[i], 0)        # if dead_mask[i]==True, this frame is invalid, move reward forward, set self.reward[i] to 0
-                self.reward[i]    = np.where(dead_mask[i], 0, self.reward[i])        # if dead_mask[i]==True, this frame is invalid, move reward forward, set self.reward[i] to 0
+                self.reward[i-1] += np.where(dead_mask[i], self.reward[i], 0)
+                self.reward[i]    = np.where(dead_mask[i], 0, self.reward[i])
         return
 
 
     # new finalize
     def finalize(self):
+        """轨迹最终化处理
+        
+        1. 计算死亡掩码并前推奖励
+        2. 计算威胁度（threat）
+        3. 使用 GAE 计算回报（return）
+        """
         self.readonly_lock = True
         assert not self.deprecated_flag
         TJ = lambda key: getattr(self, key) 
@@ -84,10 +132,10 @@ class trajectory(TRAJ_BASE):
                 assert False, "Are you sure agents cannot die? If so, delete this check."
 
         self.reward_push_forward(dead_mask) # push terminal reward forward 38 42 54
+        # 计算威胁度：从后向前累加，表示距离全部死亡还有多少步
         threat = np.zeros(shape=dead_mask.shape) - 1
         assert dead_mask.shape[0] == self.time_pointer
         for i in reversed(range(self.time_pointer)):
-            # threat[:(i+1)] 不包含threat[(i+1)]
             if i+1 < self.time_pointer:
                 threat[:(i+1)] += (~(dead_mask[i+1]&dead_mask[i])).astype(int)
             elif i+1 == self.time_pointer:
@@ -105,6 +153,15 @@ class trajectory(TRAJ_BASE):
         return
 
     def gae_finalize_return(self, reward_key, value_key, new_return_name):
+        """使用 GAE（广义优势估计）计算回报
+        
+        标准 GAE 实现，使用 gamma（折现因子）和 tau（GAE lambda 参数）。
+        
+        参数:
+            reward_key (str): 奖励数据的键名
+            value_key (str): 价值函数估计值的键名
+            new_return_name (str): 回报数据的键名
+        """
         # ------- gae parameters -------
         gamma = self.alg_cfg.gamma 
         tau = self.alg_cfg.tau
@@ -123,6 +180,7 @@ class trajectory(TRAJ_BASE):
         returns = getattr(self, new_return_name)
         boot_strap = 0 if not self.need_reward_bootstrap else self.boot_strap_value['bootstrap_'+value_key]
 
+        # 从后向前递推计算 GAE
         for step in reversed(range(length)):
             if step==(length-1): # 最后一帧
                 value_preds_delta = rewards[step] + gamma * boot_strap      - value[step]
@@ -133,6 +191,16 @@ class trajectory(TRAJ_BASE):
             returns[step] = gae + value[step]
 
     def gae_finalize_return_pr(self, reward_key, value_key, new_return_name):
+        """使用 GAE 计算策略共振（Policy Resonance）的回报
+        
+        针对策略共振（多层级值函数）场景的 GAE 实现。
+        将奖励扩展到多个精度级别，与多层级价值估计对齐。
+        
+        参数:
+            reward_key (str): 奖励数据的键名
+            value_key (str): 多层级价值函数估计值的键名
+            new_return_name (str): 回报数据的键名
+        """
         # ------- gae parameters -------
         gamma = self.alg_cfg.gamma 
         tau = self.alg_cfg.tau
@@ -185,7 +253,27 @@ class trajectory(TRAJ_BASE):
 '''
 
 class TrajManagerBase(object):
+    """轨迹管理器基类
+    
+    管理多个环境的实时轨迹（live_trajs）和已完成轨迹池（traj_pool）。
+    负责轨迹数据的写入、时间推进和完成轨迹的收集。
+    
+    关键属性:
+        n_env (int): 环境数量
+        traj_limit (int): 轨迹长度上限
+        update_cnt (int): 更新计数器
+        traj_pool (list): 已完成的轨迹列表
+        live_trajs (list): 活跃的轨迹对象列表
+        registered_keys (list): 已注册的数据键列表
+    """
     def __init__(self, n_env, traj_limit, alg_cfg):
+        """初始化轨迹管理器基类
+        
+        参数:
+            n_env (int): 环境数量
+            traj_limit (int): 轨迹长度上限
+            alg_cfg: 算法配置对象
+        """
         self.alg_cfg = alg_cfg
         self.n_env = n_env
         self.traj_limit = traj_limit
@@ -199,6 +287,13 @@ class TrajManagerBase(object):
         pass
     
     def __check_integraty(self, traj_frag):
+        """检查轨迹数据完整性
+        
+        验证每个轨迹片段是否包含所有已注册的数据键。
+        
+        参数:
+            traj_frag (dict): 轨迹数据片段
+        """
         if self.patience < 0: 
             return # stop wasting time checking this
         self.patience -= 1
@@ -209,6 +304,14 @@ class TrajManagerBase(object):
             assert key in traj_frag, ('this key sometimes disappears from the traj_frag:', key)
 
     def batch_update(self, traj_frag):
+        """批量更新轨迹数据
+        
+        将一批帧数据分发到对应的活跃轨迹中。
+        处理 done/skip/tobs 标志，完成轨迹后自动放入轨迹池。
+        
+        参数:
+            traj_frag (dict): 包含 '_DONE_', '_SKIP_', '_TOBS_' 等标志的轨迹数据片段
+        """
         self.__check_integraty(traj_frag)
         done = traj_frag['_DONE_']; traj_frag.pop('_DONE_') # done flag
         skip = traj_frag['_SKIP_']; traj_frag.pop('_SKIP_') # skip/frozen flag
@@ -237,6 +340,17 @@ class TrajManagerBase(object):
                 self.live_traj_frame[env_index] = 0
 
     def traj_remember(self, traj, key, content, frag_index, n_active):
+        """向轨迹中记录数据
+        
+        支持嵌套键（使用 > 分隔），递归处理字典类型的内容。
+        
+        参数:
+            traj: 目标轨迹对象
+            key (str): 数据键名
+            content: 数据内容
+            frag_index (int): 片段索引
+            n_active (int): 活跃环境数
+        """
         if content is None: traj.remember(key, None)
         elif isinstance(content, dict):
             for sub_key in content: 
@@ -247,13 +361,36 @@ class TrajManagerBase(object):
 
 
 class BatchTrajManager(TrajManagerBase):
+    """批量轨迹管理器
+    
+    继承自 TrajManagerBase，提供轨迹投喂和批量训练接口。
+    
+    关键属性:
+        trainer_hook: 训练回调函数
+    """
     def __init__(self, n_env, traj_limit, trainer_hook, alg_cfg):
+        """初始化批量轨迹管理器
+        
+        参数:
+            n_env (int): 环境数量
+            traj_limit (int): 轨迹长度上限
+            trainer_hook: 训练回调函数（接收轨迹池和训练标志）
+            alg_cfg: 算法配置对象
+        """
         super().__init__(n_env, traj_limit, alg_cfg)
         self.trainer_hook = trainer_hook
         self.traj_limit = traj_limit
 
     # 函数入口
     def feed_traj(self, traj_frag, require_hook=False):
+        """投喂轨迹数据
+        
+        将一帧轨迹数据送入管理器进行批量更新。
+        
+        参数:
+            traj_frag (dict): 轨迹数据片段
+            require_hook (bool): 是否需要钩子（已不支持）
+        """
         if require_hook:  raise ModuleNotFoundError("not supported anymore")
         assert self._traj_lock_buf is None
         assert '_DONE_' in traj_frag
@@ -262,6 +399,14 @@ class BatchTrajManager(TrajManagerBase):
         return
 
     def train_and_clear_traj_pool(self):
+        """执行训练并清空轨迹池
+        
+        对轨迹池中的所有轨迹进行裁剪和最终化处理，
+        然后调用训练回调函数执行训练。
+        
+        返回:
+            int: 更新后的计数器值
+        """
         print('do update %d'%self.update_cnt)
         for traj_handle in self.traj_pool:
             traj_handle.cut_tail()
@@ -273,6 +418,13 @@ class BatchTrajManager(TrajManagerBase):
         return self.update_cnt
 
     def can_exec_training(self):
+        """判断是否可以执行训练
+        
+        检查轨迹池中的轨迹数量是否达到训练所需的最小数量。
+        
+        返回:
+            bool: 是否可以执行训练
+        """
         num_traj_needed = self.alg_cfg.train_traj_needed
         if len(self.traj_pool) >= num_traj_needed:  
             return True

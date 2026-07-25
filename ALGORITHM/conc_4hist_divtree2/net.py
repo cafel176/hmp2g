@@ -1,3 +1,7 @@
+"""
+网络定义模块（conc_4hist_divtree2 版本）
+定义策略网络 Net，支持 DivTree 分歧树策略共振机制。
+"""
 import math
 import torch,time,random
 import torch.nn as nn

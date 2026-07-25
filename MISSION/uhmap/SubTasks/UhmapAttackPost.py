@@ -1,3 +1,7 @@
+"""
+模块：UhmapAttackPost 子任务
+进攻阵地场景，智能体需要攻击指定阵地。
+"""
 import json, copy, re, os, inspect, os
 import numpy as np
 from UTIL.tensor_ops import my_view, repeat_at

@@ -1,3 +1,9 @@
+"""
+buffers.py - DDPG 经验回放缓冲区
+
+为 DDPG 算法提供的经验回放缓冲区。
+"""
+
 import warnings
 from abc import ABC, abstractmethod
 from typing import Dict, Generator, Optional, Union

@@ -1,3 +1,11 @@
+"""
+foundation.py - iagent_trim_debug 算法基础框架
+
+该模块定义了 iagent_trim_debug 算法的核心框架。
+专注于独立智能体（Independent Agent）的强化学习训练，
+支持动作裁剪（trim）和调试功能。
+"""
+
 import os, torch, json, time
 import numpy as np
 from UTIL.colorful import *

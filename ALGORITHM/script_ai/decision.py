@@ -1,3 +1,9 @@
+"""
+decision.py - 脚本 AI 决策模块
+
+实现基于规则的高级决策逻辑，包括任务选择、优先级排序等。
+"""
+
 import copy
 import random
 import numpy as np

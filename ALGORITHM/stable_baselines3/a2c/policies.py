@@ -1,3 +1,9 @@
+"""
+policies.py - A2C 策略定义
+
+定义 A2C 算法的 MlpPolicy 和 CnnPolicy。
+"""
+
 # This file is here just to define MlpPolicy/CnnPolicy
 # that work for A2C
 from stable_baselines3.common.policies import ActorCriticCnnPolicy, ActorCriticPolicy, register_policy

@@ -1,3 +1,8 @@
+"""
+模块：DCA 多队核心物理引擎（core）
+定义了多队（2~3队）对抗场景的实体 Entity、智能体 Agent 和多智能体世界 World 类。
+与 DCA 单队版本相比，增加了多队阵营支持、概率命中机制和缩圈（kill circle）功能。
+"""
 import numpy as np
 import time
 try:
@@ -14,6 +19,10 @@ from .cython_func import laser_hit_improve3
 
 # properties and state of physical world entity
 class Entity(object):
+    """物理世界实体的基类。
+    
+    定义位置、速度、碰撞、质量等基本物理属性。
+    """
     def __init__(self, size = 0.05 ,color = None):
         # properties:
         self.size = size
@@ -37,6 +46,10 @@ class Entity(object):
 
 # properties of agent entities
 class Agent(Entity):
+    """多队环境中的智能体实体。
+    
+    扩展了 Entity，增加了多队 ID（team/tid/uid）、扇形射击、概率命中等相关属性。
+    """
     def __init__(self, iden=None):
         super(Agent, self).__init__()
         # agents are movable by default
@@ -61,18 +74,26 @@ class Agent(Entity):
         self.hit = False        # in last time
         self.wasHit = False
         ## shooting cone's radius and width (in radian)
-        self.shootRad = 0.4 
+        self.shootRad = 0.4
         self.shootWin = np.pi/4
         self.alive = True   # alive/dead
         self.justDied = False   # helps compute reward for agent when it just died
         self.prevDist = None
-        self.uid = -1
-        self.tid = -1
+        self.uid = -1          # 全局唯一 ID
+        self.tid = -1          # 队伍内 ID
         if iden is not None:
             self.iden = iden
 
 # multi-agent world
 class World():
+    """多队多智能体世界。
+    
+    与 DCA 单队版本不同，此版本支持多队（2~3队）自由对抗。
+    核心特性：
+    1. 多队阵营（team 属性区分敌友）
+    2. 概率命中机制（基础 80% + 地形优势修正）
+    3. 缩圈机制（kill circle）：随时间逐渐缩小的安全区，圈外智能体死亡
+    """
     def __init__(self):
         ## lists of agents, entities and bullets (can change at execution-time!)
         self.agents = []
@@ -98,9 +119,17 @@ class World():
 
     # update state of the world
     def step(self):
+        """执行一步世界更新。
+        
+        流程：
+        1. 记录步进前的存活智能体
+        2. 应用激光攻击效果（概率命中）
+        3. 计算物理力并积分更新
+        4. 更新缩圈（kill circle）判定
+        """
         self.before_step_alive_agents = [a for a in self.agents if a.alive]
         ## -------- apply effects of laser ------------- ##
-        self.apply_laser_effect()  
+        self.apply_laser_effect()
         
         # ------------- Calculate total physical (p_force) on each agent ------------- #
         p_force = [None] * len(self.before_step_alive_agents)
@@ -112,6 +141,12 @@ class World():
         self.update_kill_circle()
 
     def update_kill_circle(self):
+        """更新缩圈机制。
+        
+        从初始地图大小逐渐缩小到最终大小（size/3.5），
+        在 StepsToNarrowCircle 步内完成。
+        圈外的智能体被标记为死亡。
+        """
         current_step = self.time_step
         terminal_cri_step = self.s_cfg.StepsToNarrowCircle
         init_cir_radius = self.s_cfg.size
@@ -132,19 +167,22 @@ class World():
 
     # gather agent action forces
     def apply_action_force(self, p_force):
+        """收集存活智能体的动作力。"""
         for i,agent in enumerate(self.before_step_alive_agents):
-            p_force[i] = agent.act[:2] 
+            p_force[i] = agent.act[:2]
         return p_force
 
     def apply_wall_collision_force(self, p_force):
+        """计算并施加墙壁碰撞力。"""
         for a,agent in enumerate(self.before_step_alive_agents):
             f = self.get_wall_collision_force(agent)
             if(f is not None):
                 assert p_force[a] is not None
-                p_force[a] = f + p_force[a] 
+                p_force[a] = f + p_force[a]
         return p_force
 
     def set_terrain_adv(self):
+        """为所有智能体设置地形高度值。"""
         terrain_A = self.s_cfg.terrain_parameters[0]
         terrain_B = self.s_cfg.terrain_parameters[1]
         if self.s_cfg.introduce_terrain:
@@ -158,6 +196,13 @@ class World():
 
 
     def apply_laser_effect(self):
+        """计算多队环境中的激光攻击效果。
+        
+        与单队版本的区别：
+        1. 根据 team 区分敌友（不同 team 即为敌人）
+        2. 命中为概率判定（基础 80% + 地形优势修正 ±10%）
+        3. 不再是一击必杀
+        """
         ## reset bullet hitting states
         for i,entity in enumerate(self.before_step_alive_agents):
             entity.hit = False
@@ -173,14 +218,14 @@ class World():
                     fanOpenRad = entity.shootWin
                     fanDirRad  = entity.atk_rad
                     hit__4 = laser_hit_improve3(
-                        entity.pos, entity_b.pos, 
+                        entity.pos, entity_b.pos,
                         fanRadius, fanOpenRad, fanDirRad
                     )
                     if hit__4:
                         base_prob = 0.8
                         terrain_advantage_delta_limit = 0.1
                         terrain_advantage = max(min(
-                            entity.terrain - entity_b.terrain, 
+                            entity.terrain - entity_b.terrain,
                             terrain_advantage_delta_limit),
                             -terrain_advantage_delta_limit)
                         hit_prob_final = base_prob + terrain_advantage
@@ -202,6 +247,7 @@ class World():
 
     # integrate physical state
     def integrate_state(self, p_force):
+        """积分更新智能体的物理状态（位置、速度、攻击角度）。"""
         def reg_angle(rad):
             return (rad + np.pi)%(2*np.pi) -np.pi
         for i,entity in enumerate(self.before_step_alive_agents):
@@ -226,6 +272,7 @@ class World():
     @staticmethod
     @jit
     def get_terrain(arr, theta, A, B):
+        """计算地形高度。"""
         # A = 0.05; B=0.2
         X=arr[:,0]; Y=arr[:,1]
         X_ = X*np.cos(theta) + Y*np.sin(theta)
@@ -238,6 +285,7 @@ class World():
     #  fanOpenRad = agent.shootWin
     #  fanDirRad = agent.atk_rad
     def get_tri_pts_arr(self, agent):
+        """计算智能体扇形攻击区域的三个顶点坐标。"""
         max_fire_range = agent.shootRad
         terrain = agent.terrain
         # assert terrain > 0.7 and terrain <= 1.2, (terrain, 'overflow')
@@ -257,6 +305,7 @@ class World():
 
     # collision force with wall
     def get_wall_collision_force(self, entity):
+        """计算墙壁碰撞排斥力。"""
         if not entity.collide_wall:
             return None # not a collider
         xmin,xmax,ymin,ymax = self.wall_pos

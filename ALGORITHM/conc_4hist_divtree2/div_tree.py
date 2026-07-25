@@ -1,3 +1,7 @@
+"""
+分歧树模块（DivTree）
+实现 DivTree 分歧树结构，用于策略共振（Policy Resonance）中的多分支策略表示。
+"""
 import torch
 import torch.nn as nn
 import numpy as np

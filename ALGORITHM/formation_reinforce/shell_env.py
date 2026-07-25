@@ -1,3 +1,7 @@
+# ============================================================
+# 模块: shell_env.py
+# 用途: 环境交互封装层（编队版），处理编队观测和动作转换。
+# ============================================================
 import os, torch
 import numpy as np
 try: 
@@ -39,6 +43,9 @@ def reg_angle(rad):
     return (rad + np.pi)%(2*np.pi) -np.pi
 
 class ShellEnvWrapper(object):
+    """
+    环境交互封装层（编队版）。
+    """
     def __init__(self, n_agent, n_thread, space, mcv, RL_functional, 
                                           alg_config, ScenarioConfig):
         self.n_agent = n_agent

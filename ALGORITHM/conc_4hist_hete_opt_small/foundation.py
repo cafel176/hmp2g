@@ -1,3 +1,7 @@
+"""
+强化学习算法基础模块（conc_4hist_hete_opt_small 版本）
+异构智能体优化版本，针对小型网络结构优化。
+"""
 import os, time, torch, traceback, shutil
 import numpy as np
 from UTIL.colorful import *

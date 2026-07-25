@@ -1,3 +1,7 @@
+"""
+Cython 加速函数模块（conc_4hist_hete 版本）
+提供历史观测池滚动更新的 Cython 加速实现。
+"""
 import numpy as np
 cimport numpy as np
 cimport cython

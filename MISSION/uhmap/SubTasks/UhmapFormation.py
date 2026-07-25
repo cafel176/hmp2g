@@ -1,3 +1,7 @@
+"""
+模块：UhmapFormation 子任务
+编队场景，智能体需要形成指定的编队形态。
+"""
 import json, copy, re, inspect, os
 import numpy as np
 from UTIL.tensor_ops import my_view, repeat_at

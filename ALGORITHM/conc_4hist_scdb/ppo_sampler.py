@@ -1,3 +1,8 @@
+# ============================================================
+# 模块: ppo_sampler.py
+# 用途: PPO 轨迹采样器，支持防止 OOM 的自适应样本量缩减，
+#       以及轨迹数据的组织、采样和优势归一化。
+# ============================================================
 import torch, math
 import torch.nn as nn
 import torch.nn.functional as F
@@ -12,6 +17,15 @@ from config import GlobalConfig as cfg
 from UTIL.gpu_share import GpuShareUnit
 
 class TrajPoolSampler():
+    """
+    轨迹池采样器。
+    将轨迹数据组织为批次，支持防止 OOM 的自适应样本量缩减。
+    
+    关键属性:
+        container: 存储各字段数据的字典
+        big_batch_size: 总样本数
+        mini_batch_size: 每小批样本数
+    """
     def __init__(self, n_div, traj_pool, flag, prevent_batchsize_oom=False, mcv=None):
         self.n_pieces_batch_division = n_div
         self.prevent_batchsize_oom = prevent_batchsize_oom    
@@ -66,9 +80,16 @@ class TrajPoolSampler():
         self.do_once_fin = False
 
     def __len__(self):
+        """返回批次划分数量。"""
         return self.n_pieces_batch_division
 
     def reminder(self, n_sample):
+        """
+        样本丢弃提醒。当丢弃比例超过 20% 时打印警告。
+        
+        参数:
+            n_sample: 实际使用的样本数
+        """
         if not self.do_once_fin:
             self.do_once_fin = True
             drop_percent = (self.big_batch_size-n_sample) / self.big_batch_size*100
@@ -93,6 +114,12 @@ class TrajPoolSampler():
         return sampler
 
     def reset_and_get_iter(self):
+        """
+        重置采样器并返回迭代器。
+        
+        返回:
+            迭代器，每次 yield 一个小批次数据字典
+        """
         self.sampler = self.get_sampler()
         for indices in self.sampler:
             selected = {}
@@ -108,6 +135,13 @@ class TrajPoolSampler():
 
 
     def determine_max_n_sample(self):
+        """
+        确定最大样本量（用于防止 OOM）。
+        维护样本量历史，遇到 OOM 时回退到之前成功的值。
+        
+        返回:
+            max_n_sample: 当前可用的最大样本数
+        """
         assert self.prevent_batchsize_oom
         if not hasattr(TrajPoolSampler,'MaxSampleNum'):
             # initialization

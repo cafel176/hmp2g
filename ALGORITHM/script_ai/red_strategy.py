@@ -1,3 +1,9 @@
+"""
+red_strategy.py - 红方策略 AI
+
+实现红方阵营的作战策略和决策逻辑。
+"""
+
 import numpy as np
 import math
 from scipy.optimize import linear_sum_assignment

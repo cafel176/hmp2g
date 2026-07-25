@@ -1,3 +1,7 @@
+"""
+模块：UHMap 子任务通用函数（SubtaskCommonFn）
+提供所有子任务共享的观测解析、动作处理、奖励计算等通用功能。
+"""
 import json, copy, re, os, inspect, os
 import numpy as np
 from UTIL.tensor_ops import my_view, repeat_at

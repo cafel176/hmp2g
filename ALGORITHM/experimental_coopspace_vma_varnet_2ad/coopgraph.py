@@ -1,3 +1,7 @@
+# ============================================================
+# 模块: coopgraph.py
+# 用途: 协同图网络，管理智能体间的消息传递和图结构（2ad 版）。
+# ============================================================
 from .reinforce_foundation import CoopAlgConfig
 from UTIL.colorful import *
 from UTIL.tensor_ops import my_view, repeat_at
@@ -43,6 +47,9 @@ def one_hot_anycol_anybatch(n, n_col, batch_dims=[]):
     return tmp[..., :n_col]
 
 class CoopGraph(object):
+    """
+    协同图网络（VMA/VarNet 2ad 版）。
+    """
     def __init__(self, n_agent, n_thread, 
                     n_entity=0, 
                     load_checkpoint=False, 

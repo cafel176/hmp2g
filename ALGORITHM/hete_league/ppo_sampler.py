@@ -1,3 +1,13 @@
+"""
+ppo_sampler.py - 轨迹池采样器
+
+负责从轨迹池中采样训练数据，支持：
+1. 多轨迹拼接与批量采样
+2. 优势函数计算（return - value）
+3. 优势归一化
+4. GPU OOM 保护：动态调整采样大小
+"""
+
 import torch, math, traceback
 import torch.nn as nn
 import torch.nn.functional as F
@@ -10,6 +20,18 @@ from UTIL.tensor_ops import _2tensor, __hash__, repeat_at
 from config import GlobalConfig as cfg
 from UTIL.gpu_share import GpuShareUnit
 class TrajPoolSampler():
+    """
+    轨迹池采样器
+
+    将多个轨迹拼接成大数据批，计算优势函数并归一化，
+    提供随机 mini-batch 采样。
+
+    属性:
+        container: 包含所有拼接后训练数据的字典
+        big_batch_size: 总样本数
+        mini_batch_size: mini-batch 大小
+        MaxSampleNum: 类变量，记录各次采样的最大样本数（用于 OOM 保护）
+    """
     def __init__(self, n_div, traj_pool, flag, prevent_batchsize_oom=False):
         self.n_pieces_batch_division = n_div
         self.prevent_batchsize_oom = prevent_batchsize_oom    
@@ -61,6 +83,14 @@ class TrajPoolSampler():
         return self.n_pieces_batch_division
 
     def determine_max_n_sample(self):
+        """
+        确定最大采样数量（OOM 保护）
+
+        动态调整机制：
+        - 初始：50 级递增，从 1/50 到满量
+        - 如果 OOM 从未发生：在批大小增加时追加新级别
+        - 如果 OOM 已发生：回退到上一安全级别
+        """
         assert self.prevent_batchsize_oom
         if not hasattr(TrajPoolSampler,'MaxSampleNum'):
             # initialization
@@ -78,6 +108,16 @@ class TrajPoolSampler():
         return max_n_sample
 
     def reset_and_get_iter(self):
+        """
+        重置采样器并返回迭代器
+
+        根据 OOM 保护状态决定采样方式：
+        - 正常模式：随机打乱后按 mini_batch_size 分批
+        - OOM 保护模式：限制最大样本数后单批返回
+
+        Yields:
+            selected: 采样数据字典
+        """
         if not self.prevent_batchsize_oom:
             self.sampler = BatchSampler(SubsetRandomSampler(range(self.big_batch_size)), self.mini_batch_size, drop_last=False)
         else:

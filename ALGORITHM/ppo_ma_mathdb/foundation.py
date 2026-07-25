@@ -1,3 +1,9 @@
+"""
+foundation.py - PPO 多智能体算法基础框架（ppo_ma_mathdb 版本）
+
+ppo_ma_mathdb 算法的核心框架，包含数学数据库支持。
+"""
+
 import os, time, torch, traceback
 import numpy as np
 from UTIL.colorful import *

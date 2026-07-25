@@ -1,3 +1,7 @@
+"""
+PPO 训练模块（conc_4hist_hete_opt_small 版本）
+针对小型异构智能体场景优化的 PPO 训练器。
+"""
 import torch, math, traceback
 import torch.nn as nn
 import torch.nn.functional as F

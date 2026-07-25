@@ -1,3 +1,7 @@
+"""
+网络定义模块（conc_4hist_hete_opt_small 版本）
+针对小型异构智能体场景优化的策略网络。
+"""
 import torch, math, copy
 import numpy as np
 import torch.nn as nn

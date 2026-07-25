@@ -1,3 +1,9 @@
+"""
+example_foundation.py - 算法示例基础框架
+
+提供一个最小化的算法框架示例，作为新算法开发的模板。
+"""
+
 import numpy as np
 import copy
 import math

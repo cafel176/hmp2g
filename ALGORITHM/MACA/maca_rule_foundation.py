@@ -1,3 +1,10 @@
+"""
+maca_rule_foundation.py - MACA 规则基础框架
+
+MACA (Multi-Agent Combat Algorithm) 基于规则的多智能体作战算法。
+使用匈牙利算法进行任务分配，结合规则策略进行决策。
+"""
+
 from scipy.optimize import linear_sum_assignment
 import numpy as np
 import copy

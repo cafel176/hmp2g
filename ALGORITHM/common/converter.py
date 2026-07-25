@@ -1,3 +1,8 @@
+"""
+动作转换器模块
+提供多种版本的动作转换器，将算法输出的离散动作索引
+转换为环境可执行的动作编码。
+"""
 import numpy as np
 from config import GlobalConfig
 from UTIL.colorful import *
@@ -6,6 +11,17 @@ from MISSION.uhmap.actset_lookup import encode_action_as_digits
 from MISSION.uhmap.actionset_v3 import strActionToDigits, ActDigitLen
 
 class LegacyUmapActionConverter():
+    """遗留版本动作转换器（V1）
+    
+    将离散动作索引转换为 Umap 环境的动作编码。
+    支持 RLA_UAV_Support 类型的智能体，包含动作修正逻辑。
+    
+    关键属性:
+        SELF_TEAM_ASSUME (int): 己方队伍编号
+        OPP_TEAM_ASSUME (int): 敌方队伍编号
+        OPP_NUM_ASSUME (int): 敌方智能体数量
+        dictionary_args (list): 动作编码字典
+    """
     def __init__(self, SELF_TEAM_ASSUME, OPP_TEAM_ASSUME, OPP_NUM_ASSUME) -> None:
         self.SELF_TEAM_ASSUME = SELF_TEAM_ASSUME
         self.OPP_TEAM_ASSUME = OPP_TEAM_ASSUME
@@ -68,6 +84,10 @@ class LegacyUmapActionConverter():
 # Action Converter V2
 # ====================================================================
 class UmapActionConverterV2():
+    """动作转换器 V2（ActionSet2）
+    
+    使用 ActionSet2 格式，支持 Idle、PatrolMoving 和 SpecificAttacking。
+    """
     def __init__(self, SELF_TEAM_ASSUME, OPP_TEAM_ASSUME, OPP_NUM_ASSUME) -> None:
         self.SELF_TEAM_ASSUME = SELF_TEAM_ASSUME
         self.OPP_TEAM_ASSUME = OPP_TEAM_ASSUME
@@ -122,6 +142,10 @@ class UmapActionConverterV2():
 
 
 class UmapActionConverterV4():
+    """动作转换器 V4（ActionSet4，8方向移动）
+    
+    使用 ActionSet4 格式，仅包含 8 个方向的移动动作。
+    """
     def __init__(self, SELF_TEAM_ASSUME, OPP_TEAM_ASSUME, OPP_NUM_ASSUME) -> None:
         self.dictionary_args = [
             'ActionSet4::MoveToDirection;X=1.0 Y=0.0 Z=0.0',
@@ -151,6 +175,11 @@ class UmapActionConverterV4():
 
 
 class ActionConvertV1Momentum():
+    """动作转换器 V1 Momentum（带冲量的 8 方向移动）
+    
+    使用 ActionSet1::MoveToDirection2D@Z 格式，支持 8 个方向移动，
+    高度 Z 固定为 550.0。
+    """
     def __init__(self, SELF_TEAM_ASSUME, OPP_TEAM_ASSUME, OPP_NUM_ASSUME) -> None:
         self.SELF_TEAM_ASSUME = SELF_TEAM_ASSUME
         self.OPP_TEAM_ASSUME = OPP_TEAM_ASSUME
@@ -186,6 +215,10 @@ class ActionConvertV1Momentum():
         assert opp_agent_num == self.OPP_NUM_ASSUME
 
 class ActionConvertAgentsWithCarrier():
+    """带载具的智能体动作转换器
+    
+    支持 Idle、Special(Detach)、SpecificMoving 和 SpecificAttacking 等动作。
+    """
     def __init__(self, SELF_TEAM_ASSUME, OPP_TEAM_ASSUME, OPP_NUM_ASSUME) -> None:
         self.SELF_TEAM_ASSUME = SELF_TEAM_ASSUME
         self.OPP_TEAM_ASSUME = OPP_TEAM_ASSUME

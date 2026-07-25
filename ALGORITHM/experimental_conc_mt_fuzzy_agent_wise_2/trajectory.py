@@ -1,4 +1,8 @@
 # cython: language_level=3
+# ============================================================
+# 模块: trajectory.py
+# 用途: 轨迹管理模块，定义轨迹数据结构和 GAE 回报计算。
+# ============================================================
 from config import GlobalConfig
 import numpy as np
 from numpy.core.numeric import indices
@@ -9,6 +13,9 @@ from UTIL.colorful import *
 from UTIL.tensor_ops import __hash__, my_view, np_one_hot, np_repeat_at, np_softmax, scatter_with_nan
 
 class trajectory(TRAJ_BASE):
+    """
+    单条轨迹数据结构。
+    """
     dead_mask_check = True  # confirm mask ok
     def __init__(self, traj_limit, env_id):
         super().__init__(traj_limit, env_id)
@@ -187,6 +194,9 @@ class trajectory(TRAJ_BASE):
 
 
 class TrajPoolManager(object):
+    """
+    轨迹池管理器。
+    """
     def __init__(self, n_env):
         self.cnt = 0
         self.n_env = n_env
@@ -230,6 +240,9 @@ class TrajPoolManager(object):
 '''
 
 class TrajManagerBase(object):
+    """
+    轨迹管理器基类。
+    """
     def __init__(self, n_env, traj_limit):
         self.n_env = n_env
         self.traj_limit = traj_limit
@@ -294,6 +307,9 @@ class TrajManagerBase(object):
 
 
 class BatchTrajManager(TrajManagerBase):
+    """
+    批量轨迹管理器。
+    """
     def __init__(self, n_env, traj_limit, trainer_hook):
         super().__init__(n_env, traj_limit)
         self.trainer_hook = trainer_hook

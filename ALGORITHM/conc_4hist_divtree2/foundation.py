@@ -1,3 +1,7 @@
+"""
+强化学习算法基础模块（conc_4hist_divtree2 版本）
+在 conc_4hist 基础上增加 DivTree（分歧树）策略共振机制。
+"""
 import os, time, torch, traceback
 import numpy as np
 from UTIL.colorful import *

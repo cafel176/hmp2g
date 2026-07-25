@@ -1,8 +1,14 @@
+"""
+模块：策略类（policy）
+提供基类 Policy 和基于键盘交互的 InteractivePolicy。
+InteractivePolicy 支持通过键盘控制智能体移动和通信。
+"""
 import numpy as np
 from pyglet.window import key
 
 # individual agent policy
 class Policy(object):
+    """策略基类，所有策略应继承此类并实现 action 方法。"""
     def __init__(self):
         pass
     def action(self, obs):
@@ -11,6 +17,10 @@ class Policy(object):
 # interactive policy based on keyboard input
 # hard-coded to deal only with movement, not communication
 class InteractivePolicy(Policy):
+    """基于键盘输入的交互式策略。
+    
+    通过键盘方向键控制智能体移动，适合人机交互测试。
+    """
     def __init__(self, env, agent_index):
         super(InteractivePolicy, self).__init__()
         self.env = env

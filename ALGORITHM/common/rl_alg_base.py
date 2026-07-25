@@ -1,3 +1,8 @@
+"""
+强化学习算法基类模块
+定义 RLAlgorithmBase 类，继承自 AlgorithmBase，提供强化学习算法的通用框架。
+包含数据完整性检查、轨迹数据处理、模型保存等基础功能。
+"""
 import time
 from UTIL.tensor_ops import __hash__, repeat_at
 from UTIL.colorful import *
@@ -5,7 +10,26 @@ from .alg_base import AlgorithmBase
 
 # model IO
 class RLAlgorithmBase(AlgorithmBase):
+    """强化学习算法基类
+    
+    继承自 AlgorithmBase，为强化学习算法提供通用基础设施。
+    包含轨迹数据管理、奖励处理、数据完整性校验等功能。
+    
+    关键属性:
+        _unfi_frag_: 未完成的轨迹片段缓存，用于两阶段提交
+        patience (int): 数据完整性检查的容忍次数，耗尽后跳过检查
+        batch_traj_manager: 批量轨迹管理器，用于管理多个环境的轨迹
+    """
     def __init__(self, n_agent, n_thread, space, mcv=None, team=None):
+        """初始化强化学习算法基类
+        
+        参数:
+            n_agent (int): 智能体数量
+            n_thread (int): 并行环境线程数
+            space (dict): 动作和观测空间字典
+            mcv: 监控控制器，可选
+            team: 队伍编号，可选
+        """
         super().__init__(n_agent, n_thread, space, mcv, team)
         
         # data integraty check
@@ -17,12 +41,15 @@ class RLAlgorithmBase(AlgorithmBase):
 
 
     def interact_with_env(self, team_intel):
+        """与环境交互（抽象方法，需子类实现）"""
         raise NotImplementedError
 
     def save_model(self, update_cnt, info=None):
+        """保存模型（抽象方法，需子类实现）"""
         raise NotImplementedError
 
     def process_framedata(self, traj_framedata):
+        """处理轨迹帧数据（抽象方法，需子类实现）"""
         raise NotImplementedError
 
     # Rollout Processor 准备提交Rollout，以下划线开头和结尾的键值需要对齐(self.n_thread, ...)
@@ -70,6 +97,14 @@ class RLAlgorithmBase(AlgorithmBase):
 
 
     def check_reward_type(self, AlgorithmConfig):
+        """检查奖励类型配置一致性
+        
+        当场景配置的 RewardAsUnity 与算法配置的 TakeRewardAsUnity 不一致时，
+        发出警告并等待3秒后继续。
+        
+        参数:
+            AlgorithmConfig: 算法配置对象
+        """
         if self.ScenarioConfig.RewardAsUnity != AlgorithmConfig.TakeRewardAsUnity:
             assert self.ScenarioConfig.RewardAsUnity
             assert not AlgorithmConfig.TakeRewardAsUnity
@@ -80,6 +115,17 @@ class RLAlgorithmBase(AlgorithmBase):
             time.sleep(3)
 
     def mask_paused_env(self, frag):
+        """掩码掉暂停的环境线程
+        
+        当某些环境线程被暂停时（如完成较早），从数据片段中移除这些线程的数据。
+        只有不以 _ 开头的键会被处理，因为这些键代表实际的环境数据。
+        
+        参数:
+            frag (dict): 轨迹数据片段
+            
+        返回:
+            dict: 移除了暂停线程数据后的片段
+        """
         running = ~frag['_SKIP_']
         if running.all():
             return frag
@@ -93,6 +139,14 @@ class RLAlgorithmBase(AlgorithmBase):
         Get event from hmp task runner, called when each test rotinue is complete.
     '''
     def on_notify(self, message, **kargs):
+        """接收来自 HMP 任务运行器的通知事件
+        
+        每次测试例程完成时被调用，触发模型保存。
+        
+        参数:
+            message: 通知消息
+            **kargs: 附加参数，包含测试相关信息
+        """
         self.save_model(
             update_cnt=self.traj_manager.update_cnt,
             info=str(kargs)
@@ -102,9 +156,22 @@ class RLAlgorithmBase(AlgorithmBase):
 
 
     ''' 
-        function to be called when reward is received
+        提交轨迹片段的入口函数，在收到奖励时被调用。
+        将未完成的轨迹片段缓存起来，等待后续的观测数据填充。
     '''
     def commit_traj_frag(self, unfi_frag, req_hook=True):
+        """提交轨迹片段
+        
+        在奖励数据就绪时调用，缓存未完成的轨迹片段。
+        如果 req_hook=True，返回等待钩子函数，由调用方在后续数据就绪时回调。
+        
+        参数:
+            unfi_frag (dict): 未完成的轨迹片段数据
+            req_hook (bool): 是否需要返回等待钩子
+            
+        返回:
+            callable or None: 轨迹等待钩子函数或 None
+        """
         assert self._unfi_frag_ is None
         self._unfi_frag_ = unfi_frag
         self._check_data_hash()  # check data integraty
@@ -135,12 +202,18 @@ class RLAlgorithmBase(AlgorithmBase):
 
 
     def _no_hook(self, new_frag):
+        """空的钩子函数，不执行任何操作"""
         return
 
 
 
     # protect data from overwriting
     def _check_data_hash(self):
+        """检查数据哈希，用于检测数据写保护错误（调试用）
+        
+        在轨迹片段提交时记录每个数据的哈希值，
+        后续在 _check_data_curruption 中验证数据未被篡改。
+        """
         if self.patience > 0:
             self.patience -= 1
             self.hash_db = {}
@@ -157,6 +230,14 @@ class RLAlgorithmBase(AlgorithmBase):
 
     # protect data from overwriting
     def _check_data_curruption(self):
+        """检查数据是否损坏（验证哈希一致性）
+        
+        在轨迹等待钩子被调用时，验证之前记录的数据哈希值与当前数据是否一致，
+        以检测数据是否被意外覆写。
+        
+        抛出:
+            AssertionError: 检测到数据损坏时抛出
+        """
         if self.patience > 0:
             self.patience -= 1
             assert self._unfi_frag_ is not None

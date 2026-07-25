@@ -1,3 +1,9 @@
+"""
+torch_layers.py - PyTorch 网络层
+
+提供常用的 PyTorch 网络层组件。
+"""
+
 from itertools import zip_longest
 from typing import Dict, List, Tuple, Type, Union
 

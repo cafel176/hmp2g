@@ -1,3 +1,7 @@
+# ============================================================
+# 模块: ccategorical.py
+# 用途: 自定义分类分布采样器，支持策略共鸣模式。
+# ============================================================
 from torch.distributions.categorical import Categorical
 import torch
 from .foundation import AlgorithmConfig
@@ -98,6 +102,9 @@ def random_process_simple(probs, rsn_flag):
         return torch.where(hit_e, act_max, act_samp)
 
 class CCategorical():
+    """
+    自定义分类分布采样器，支持策略共鸣模式。
+    """
     def __init__(self, planner):
         self.planner = planner
         pass

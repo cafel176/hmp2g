@@ -1,3 +1,10 @@
+"""
+shell_env.py - 环境交互包装器（hete_league_hn_fix 版本）
+
+负责将强化学习智能体与底层环境进行对接。
+hete_league_hn_fix 变体。
+"""
+
 import numpy as np
 from config import GlobalConfig
 from UTIL.colorful import *

@@ -1,3 +1,9 @@
+"""
+uhmap_ls.py - UHMap 大规模作战脚本 AI
+
+实现 UHMap 大规模作战场景的脚本 AI 策略。
+"""
+
 import copy
 import numpy as np
 from UTIL.tensor_ops import distance_mat_between

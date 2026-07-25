@@ -1,3 +1,8 @@
+"""
+模块：simple_spread 场景
+智能体需要分散覆盖所有地标的协作场景。
+使用二分图匹配（匈牙利算法）计算最优指派。
+"""
 import numpy as np
 from ..core import World, Agent, Landmark
 from ..scenario import BaseScenario

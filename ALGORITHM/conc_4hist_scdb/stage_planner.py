@@ -1,9 +1,19 @@
+# ============================================================
+# 模块: stage_planner.py
+# 用途: 阶段规划器，管理策略共鸣 (Policy Resonance) 的激活、
+#       yita 参数调度（支持 -sin/-cos/slow-inc/feedback 模式）、
+#       共鸣智能体组合 (eprsn) 生成，以及划分树 (DivTree) 挂钩。
+# ============================================================
 import math
 import numpy as np
 from .foundation import AlgorithmConfig
 from UTIL.colorful import *
 
 class PolicyRsnConfig:
+    """
+    策略共鸣 (Policy Resonance) 配置。
+    控制共鸣激活时机、yita 调度方法和循环周期。
+    """
     resonance_start_at_update = 1
     yita_min_prob = 0.15  #  should be >= (1/n_action)
     yita_max = 0.5
@@ -15,6 +25,18 @@ class PolicyRsnConfig:
 
 
 class StagePlanner:
+    """
+    阶段规划器。
+    管理策略共鸣的激活和调度、yita 参数更新、
+    共鸣智能体组合 (eprsn) 生成，以及划分树 (DivTree) 挂钩。
+    
+    关键属性:
+        resonance_active: 共鸣是否激活
+        yita: 策略共鸣参数
+        freeze_body: 是否冻结网络主体（仅训练头部）
+        eprsn: 每个环境的共鸣智能体组合
+        feedback_controller: 反馈式调度器
+    """
     def __init__(self, n_agent, mcv) -> None:
         if AlgorithmConfig.use_policy_resonance:
             self.resonance_active = False
@@ -36,13 +58,16 @@ class StagePlanner:
         self.mapPrNum2LevelLs = {j:i for i,j in enumerate(self.mapLevel2PrNumLs)}
 
     def mapLevel2PrNum(self, i):
+        """将 BAL 级别映射为共鸣智能体数量。"""
         return self.mapLevel2PrNumLs[i]
 
     def mapPrNum2Level(self, j):
+        """将共鸣智能体数量映射为 BAL 级别。"""
         assert j in self.mapPrNum2LevelLs, f'j={j},self.mapPrNum2LevelLs={self.mapPrNum2LevelLs}'
         return self.mapPrNum2LevelLs[j]
 
     def n_pr_distribution(self, n_thread, n_agent):
+        """生成共鸣智能体数量的分布。"""
         # low = np.array(AlgorithmConfig.ct_target_distribute).min()
         # high = np.array(AlgorithmConfig.ct_target_distribute).max()+1
         # lv = np.random.randint(low=low, high=high, size=n_thread)
@@ -69,28 +94,42 @@ class StagePlanner:
         return self.eprsn
 
     def generate_random_n_hot_vector(self, vlength, n):
+        """
+        生成随机 n-hot 向量。
+        
+        参数:
+            vlength: 向量长度
+            n: 设置为 True 的元素数量
+        返回:
+            布尔数组，形状为 (vlength,)
+        """
         pick = np.random.choice(vlength, n, replace=False)
         tmp = np.zeros(vlength, dtype=np.bool)
         tmp[pick] = True
         return tmp
 
     def is_resonance_active(self,):
+        """判断策略共鸣是否激活。"""
         return self.resonance_active
     
     def is_body_freeze(self,):
+        """判断网络主体是否冻结。"""
         return self.freeze_body
     
     def get_yita(self):
+        """获取当前 yita 值。"""
         return self.yita
     
     def get_yita_min_prob(self):
+        """获取 yita 最小概率裁剪值。"""
         return PolicyRsnConfig.yita_min_prob
     
     def can_exec_trainning(self):
+        """判断是否可以执行训练。"""
         return True
 
     def update_plan(self):
-        self.update_cnt += 1
+        """更新阶段规划：增加更新计数并根据共鸣状态执行对应逻辑。"""
         if AlgorithmConfig.use_policy_resonance:
             if self.resonance_active:
                 self.when_pr_active()
@@ -128,9 +167,13 @@ class StagePlanner:
         self.mcv.rec(self.yita, 'yita')
 
     def _update_yita(self):
-        '''
-            increase self.yita by @yita_inc_per_update per function call
-        '''
+        """
+        更新 yita 参数。支持多种调度方法:
+        - -cos: 余弦周期调度
+        - -sin: 正弦周期调度
+        - slow-inc: 线性递增
+        - feedback: 反馈式调度（基于胜率）
+        """
         if PolicyRsnConfig.yita_shift_method == '-cos':
             self.yita = PolicyRsnConfig.yita_max
             t = -math.cos(2*math.pi/PolicyRsnConfig.yita_shift_cycle * self.update_cnt) * PolicyRsnConfig.yita_max

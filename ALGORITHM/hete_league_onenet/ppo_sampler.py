@@ -1,3 +1,10 @@
+"""
+ppo_sampler.py - 轨迹池采样器（hete_league_onenet 版本）
+
+负责从轨迹池中采样训练数据。
+hete_league_onenet 变体。
+"""
+
 import torch, math, traceback
 import torch.nn as nn
 import torch.nn.functional as F

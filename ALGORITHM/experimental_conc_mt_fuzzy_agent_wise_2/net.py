@@ -1,3 +1,7 @@
+# ============================================================
+# 模块: net.py
+# 用途: 策略网络（模糊共鸣版），支持 Concentration 和模糊策略共鸣。
+# ============================================================
 import math
 import torch,time,random
 import torch.nn as nn
@@ -133,6 +137,9 @@ class Extraction_Module(nn.Module): # merge by MLP version
     network initialize
 """
 class Net(Logit2Act, nn.Module):
+    """
+    策略网络（模糊共鸣版）。
+    """
     def __init__(self,
                 rawob_dim,
                 state_dim,

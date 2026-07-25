@@ -1,3 +1,10 @@
+"""
+ppo.py - iagent_trim_debug PPO 训练器
+
+实现了 Proximal Policy Optimization (PPO) 训练算法。
+包含轨迹采样、优势计算、损失函数等核心训练逻辑。
+"""
+
 import torch, math  # v
 import torch.nn as nn
 import torch.nn.functional as F

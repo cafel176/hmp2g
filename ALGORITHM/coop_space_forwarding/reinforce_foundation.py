@@ -1,3 +1,7 @@
+# ============================================================
+# 模块: reinforce_foundation.py
+# 用途: 强化学习算法基础框架（coop_space_forwarding 版）。
+# ============================================================
 import os, torch, copy, pickle
 import numpy as np
 try: 
@@ -59,6 +63,9 @@ class CoopAlgConfig(object):
     dropout_prob = 0.0
 
 class ReinforceAlgorithmFoundation():
+    """
+    强化学习算法基础框架（coop_space_forwarding 版）。
+    """
     def __init__(self, n_agent, n_thread, space, mcv=None, team=None):
         from config import GlobalConfig
         self.n_thread = n_thread

@@ -1,3 +1,7 @@
+# ============================================================
+# 模块: foundation.py
+# 用途: 算法基础框架类，管理策略网络和编队训练流程。
+# ============================================================
 import os, torch, json, time
 import numpy as np
 try: 
@@ -35,6 +39,9 @@ class AlgorithmConfig:
     balance = 0.5
 
 class ReinforceAlgorithmFoundation(object):
+    """
+    算法配置类。
+    """
     def __init__(self, n_agent, n_thread, space, mcv=None, team=None):
         self.n_thread = n_thread
         self.n_agent = n_agent

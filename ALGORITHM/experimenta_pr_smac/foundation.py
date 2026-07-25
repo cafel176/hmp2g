@@ -1,3 +1,7 @@
+# ============================================================
+# 模块: foundation.py
+# 用途: 算法基础框架类（SMAC 版），管理策略网络和训练流程。
+# ============================================================
 import os, time, torch, shutil
 import numpy as np
 from UTIL.colorful import *
@@ -8,6 +12,9 @@ from ALGORITHM.common.onfly_config import ConfigOnFly
 from UTIL.tensor_ops import __hash__, repeat_at
 from ALGORITHM.common.rl_alg_base import RLAlgorithmBase
 class AlgorithmConfig:
+    """
+    算法配置类。
+    """
     '''
         AlgorithmConfig: This config class will be 'injected' with new settings from json.
         (E.g., override configs with ```python main.py --cfg example.jsonc```)
@@ -67,6 +74,9 @@ class AlgorithmConfig:
     advantage_norm = True
 
 class ReinforceAlgorithmFoundation(RLAlgorithmBase, ConfigOnFly):
+    """
+    强化学习算法基础框架类（SMAC 版）。
+    """
     def __init__(self, n_agent, n_thread, space, mcv=None, team=None):
         self.n_thread = n_thread
         self.n_agent = n_agent

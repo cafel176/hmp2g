@@ -1,3 +1,7 @@
+# ============================================================
+# 模块: ppo.py
+# 用途: PPO 训练器，包含轨迹采样和双裁剪 PPO 损失计算。
+# ============================================================
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
@@ -12,6 +16,9 @@ from ALGORITHM.common.ppo_sampler import TrajPoolSampler
 
 
 class PPO():
+    """
+    PPO 训练器，实现双裁剪 PPO 算法。
+    """
     def __init__(self, policy_and_critic, cfg, mcv=None, team=0):
         self.policy_and_critic = policy_and_critic
         self.clip_param = cfg.clip_param
@@ -76,12 +83,17 @@ class PPO():
             self.policy_and_critic, optimizers = self.amp_.initialize(self.policy_and_critic, [self.at_optimizer, self.ct_optimizer], opt_level="O1")
             self.at_optimizer, self.ct_optimizer = optimizers
     # def train_on_traj(self, traj_pool, task):
-
+        """
+        PPO 轨迹训练入口。
+        """
     #     with self.gpu_share_unit:
     #         self.train_on_traj_(traj_pool, task) 
 
 
     def train_on_traj(self, traj_pool, task):
+        """
+        PPO 轨迹训练入口。
+        """
         with self.gpu_share_unit:
             self.train_on_traj_(traj_pool, task) 
 
@@ -155,6 +167,9 @@ class PPO():
 
 
     def establish_pytorch_graph(self, flag, sample, n):
+        """
+        构建 PyTorch 计算图并计算损失。
+        """
         obs = _2tensor(sample['obs'])
         state = _2tensor(sample['state']) if 'state' in sample else None
         advantage = _2tensor(sample['advantage'])

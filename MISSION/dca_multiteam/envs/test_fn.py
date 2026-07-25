@@ -1,3 +1,8 @@
+"""
+模块：测试函数可视化（test_fn）
+包含多种标准测试函数的实现（Rastrigin、Ackley、Sphere、Beale 等），
+用于地形系统的参考和可视化调试。
+"""
 import numpy as np
 import matplotlib.pyplot as plt
 from mpl_toolkits.mplot3d import Axes3D

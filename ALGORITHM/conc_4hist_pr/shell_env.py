@@ -1,3 +1,8 @@
+# ============================================================
+# 模块: shell_env.py
+# 用途: 环境交互封装层，负责观测预处理、历史实体缓冲、
+#       动作格式转换（ActionConvertLegacy），以及与环境主循环的接口对接。
+# ============================================================
 import numpy as np
 from config import GlobalConfig
 from UTIL.colorful import *
@@ -7,6 +12,11 @@ from .foundation import AlgorithmConfig
 from .cython_func import roll_hisory
 
 class ActionConvertLegacy():
+    """
+    动作格式转换器。
+    将算法输出的离散动作索引映射为环境可执行的详细动作参数。
+    支持 UAV 类型的特殊转换逻辑。
+    """
 
     # (main_cmd, sub_cmd, x=None, y=None, z=None, UID=None, T=None, T_index=None)
     dictionary_args = [
@@ -40,6 +50,16 @@ class ActionConvertLegacy():
 
     @staticmethod
     def convert_act_arr(type, a):
+        """
+        根据智能体类型转换动作。
+        UAV 类型的特定攻击动作会被重写为无效动作。
+        
+        参数:
+            type: 智能体类型字符串
+            a: 原始动作索引
+        返回:
+            编码后的动作参数
+        """
         if 'RLA_UAV' in type:
             args = ActionConvertLegacy.dictionary_args[a]
             # override wrong actions
@@ -54,6 +74,17 @@ class ActionConvertLegacy():
  
 
 class ShellEnvWrapper(object):
+    """
+    环境交互封装器（PR 版本）。
+    处理观测的实体化转换、历史实体滚动缓冲、动作格式转换等。
+    
+    关键属性:
+        n_agent: 智能体数量
+        n_thread: 并行环境线程数
+        core_dim: 观测核心维度
+        n_entity_placeholder: 实体占位符数量
+        agent_type: 各智能体类型
+    """
     def __init__(self, n_agent, n_thread, space, mcv, RL_functional, alg_config, ScenarioConfig, team):
         self.n_agent = n_agent
         self.n_thread = n_thread
@@ -78,6 +109,16 @@ class ShellEnvWrapper(object):
         self.cold_start = True
 
     def interact_with_env(self, StateRecall):
+        """
+        与环境交互的主函数。
+        处理观测实体化、历史缓冲、FixMax 初始化、动作格式转换等。
+        
+        参数:
+            StateRecall: 状态记忆字典
+        返回:
+            actions_list: 所有智能体的动作列表
+            StateRecall: 更新后的状态记忆字典
+        """
         if not hasattr(self, 'agent_type'):
             self.agent_uid = GlobalConfig.ScenarioConfig.AGENT_ID_EACH_TEAM[self.team]
             self.agent_type = [agent_meta['type'] 
@@ -141,6 +182,16 @@ class ShellEnvWrapper(object):
         return actions_list, StateRecall 
 
     def solve_duplicate(self, obs_feed_new, prev_his_pool):
+        """
+        解决观测重复问题：将历史观测融入当前观测作为额外实体。
+        
+        参数:
+            obs_feed_new: 当前新观测
+            prev_his_pool: 之前的历史观测池
+        返回:
+            obs_feed: 融合后的观测
+            next_his_pool: 更新后的历史观测池
+        """
         #  input might be (n_thread, n_agent, n_entity, basic_dim), or (n_thread, n_agent, n_entity*basic_dim)
         # both can be converted to (n_thread, n_agent, n_entity, basic_dim)
         obs_feed_new = my_view(obs_feed_new,[0, 0, -1, self.core_dim])

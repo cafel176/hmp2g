@@ -1,3 +1,10 @@
+"""
+div_tree.py - 分割树(Division Tree)模块（hete_league_onenet 版本）
+
+实现了一种层次化的智能体分组策略。
+hete_league_onenet 变体。
+"""
+
 import torch
 import torch.nn as nn
 import numpy as np

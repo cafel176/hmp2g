@@ -1,3 +1,8 @@
+# ============================================================
+# 模块: trajectory.py
+# 用途: 轨迹管理模块，定义轨迹数据结构、GAE 回报计算、
+#       轨迹池管理和批量训练触发机制。
+# ============================================================
 # cython: language_level=3
 from config import GlobalConfig
 import numpy as np
@@ -9,19 +14,39 @@ from UTIL.colorful import *
 from UTIL.tensor_ops import __hash__, my_view, np_one_hot, np_repeat_at, np_softmax, scatter_with_nan
 
 class trajectory(TRAJ_BASE):
-
+    """
+    单条轨迹数据结构。
+    继承 TRAJ_BASE，扩展了奖励前推、威胁估计、GAE 回报计算等功能。
+    
+    关键属性:
+        reference_track_name: 用于有效性判断的参考轨迹名称 ('value')
+        need_reward_bootstrap: 是否需要奖励引导
+    """
     def __init__(self, traj_limit, env_id):
         super().__init__(traj_limit, env_id)
         self.reference_track_name = 'value'
 
     def early_finalize(self):
+        """
+        提前终结束轨迹（用于未完成但需要 bootstrap 的轨迹）。
+        """
         assert not self.readonly_lock   # unfinished traj
         self.need_reward_bootstrap = True
 
     def set_terminal_obs(self, tobs):
+        """
+        设置终止观测（用于 bootstrap 价值估计）。
+        
+        参数:
+            tobs: 终止时刻的观测
+        """
         self.tobs = copy.deepcopy(tobs)
 
     def cut_tail(self):
+        """
+        裁剪轨迹尾部：删除多余的预留空间和无效时间点，
+        并将无效帧的奖励前推。
+        """
         # 删去多余的预留空间
         super().cut_tail()
         TJ = lambda key: getattr(self, key)
@@ -55,6 +80,12 @@ class trajectory(TRAJ_BASE):
         return
 
     def reward_push_forward(self, dead_mask):
+        """
+        奖励前推：当智能体死亡时，将后续奖励前推到死亡前的时刻。
+        
+        参数:
+            dead_mask: 智能体死亡掩码
+        """
         # self.new_reward = self.reward.copy()
         if AlgorithmConfig.gamma_in_reward_forwarding:
             gamma = AlgorithmConfig.gamma_in_reward_forwarding_value 
@@ -71,8 +102,10 @@ class trajectory(TRAJ_BASE):
         return
 
 
-    # new finalize
     def finalize(self):
+        """
+        轨迹最终化：计算死亡掩码、奖励前推、威胁估计、GAE 回报。
+        """
         self.readonly_lock = True
         assert not self.deprecated_flag
         TJ = lambda key: getattr(self, key) 
@@ -104,6 +137,14 @@ class trajectory(TRAJ_BASE):
         return
 
     def gae_finalize_return(self, reward_key, value_key, new_return_name):
+        """
+        使用 GAE 计算回报。
+        
+        参数:
+            reward_key: 奖励数据的属性名
+            value_key: 价值数据的属性名
+            new_return_name: 回报数据的存储属性名
+        """
         # ------- gae parameters -------
         gamma = AlgorithmConfig.gamma 
         tau = AlgorithmConfig.tau
@@ -144,11 +185,24 @@ class trajectory(TRAJ_BASE):
 
 
 class TrajPoolManager(object):
+    """
+    轨迹池管理器。
+    管理已完成轨迹的最终化流程。
+    """
     def __init__(self, n_pool):
         self.n_pool =  n_pool
         self.cnt = 0
 
     def absorb_finalize_pool(self, pool):
+        """
+        吸收并最终化轨迹池。
+        
+        参数:
+            pool: 轨迹对象列表
+        返回:
+            task: 任务类型列表
+            pool: 最终化后的有效轨迹池
+        """
         for traj_handle in pool:
             traj_handle.cut_tail()
         pool = list(filter(lambda traj: not traj.deprecated_flag, pool))
@@ -169,11 +223,17 @@ class TrajPoolManager(object):
 
 
 
-'''
-    轨迹池管理
-'''
-
 class TrajManagerBase(object):
+    """
+    轨迹管理器基类。
+    管理活跃轨迹的实时更新和完成轨迹的回收。
+    
+    关键属性:
+        n_env: 环境数量
+        traj_limit: 轨迹最大长度
+        traj_pool: 已完成轨迹池
+        live_trajs: 活跃轨迹列表
+    """
     def __init__(self, n_env, traj_limit):
         self.n_env = n_env
         self.traj_limit = traj_limit
@@ -187,6 +247,7 @@ class TrajManagerBase(object):
         pass
     
     def __check_integraty(self, traj_frag):
+        """检查轨迹片段的完整性。"""
         if self.patience < 0: 
             return # stop wasting time checking this
         self.patience -= 1
@@ -225,6 +286,7 @@ class TrajManagerBase(object):
                 self.live_traj_frame[env_index] = 0
 
     def traj_remember(self, traj, key, content, frag_index, n_active):
+        """将数据存入轨迹对象。"""
         if content is None: traj.remember(key, None)
         elif isinstance(content, dict):
             for sub_key in content: 
@@ -244,6 +306,7 @@ class BatchTrajManager(TrajManagerBase):
         self.pool_manager = TrajPoolManager(n_pool=self.upper_training_epoch)
 
     def update(self, traj_frag, index):
+        """更新指定索引的轨迹数据。"""
         assert traj_frag is not None
         for j, env_i in enumerate(index):
             traj_handle = self.live_trajs[env_i]
@@ -296,6 +359,7 @@ class BatchTrajManager(TrajManagerBase):
         else:  return False
  
     def unlock_fn(self, traj_frag):
+        """Hook 解锁函数。"""
         assert self._traj_lock_buf is not None
         traj_frag.update(self._traj_lock_buf)
         self._traj_lock_buf = None

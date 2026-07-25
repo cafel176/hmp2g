@@ -1,3 +1,8 @@
+"""
+模块：环境路由器（env_router）
+负责将环境名称映射到对应的配置类和初始化函数。
+支持动态导入和并行环境创建。
+"""
 import_path_ref = {
     "collective_assault": ("MISSION.collective_assault.collective_assault_parallel_run",        'ScenarioConfig'),
     "dca_multiteam": ("MISSION.dca_multiteam.collective_assault_parallel_run",                  'ScenarioConfig'),
@@ -42,6 +47,7 @@ from UTIL.colorful import print亮蓝
 
 
 def load_ScenarioConfig():
+    """根据当前 env_name 加载对应的 ScenarioConfig 类。"""
     if GlobalConfig.env_name not in import_path_ref:
         assert False, ('need to find path of ScenarioConfig')
     import_path, ScenarioConfig = import_path_ref[GlobalConfig.env_name]
@@ -49,6 +55,15 @@ def load_ScenarioConfig():
 
 
 def make_env_function(env_name, rank):
+    """创建环境初始化函数的工厂。
+    
+    Args:
+        env_name: 环境名称（支持 'native_gym->CartPole-v1' 格式）
+        rank: 环境编号
+    
+    Returns:
+        返回一个无参的 lambda 函数，调用时创建环境实例。
+    """
     load_ScenarioConfig()
     ref_env_name = env_name
 
@@ -66,19 +81,27 @@ def make_env_function(env_name, rank):
 
 
 def make_parallel_envs(process_pool, marker=''):
+    """创建并行环境的列表。
+    
+    处理各环境的特殊初始化需求：
+    - air_fight: DLL 必须在主进程加载
+    - bvr: Docker-in-Docker 检查
+    - dca/dca_multiteam: Cython 模块预加载
+    - uhmap: Cython 模块预加载
+    """
     from UTIL.shm_env import SuperpoolEnv
     from config import GlobalConfig
     from MISSION.env_router import load_ScenarioConfig
     load_ScenarioConfig()
-    
+
     env_args_dict_list = [({
-        'env_name':GlobalConfig.env_name, 
-        'proc_index':i if 'test' not in marker else -(i+1), 
+        'env_name':GlobalConfig.env_name,
+        'proc_index':i if 'test' not in marker else -(i+1),
         'marker':marker
     },) for i in range(GlobalConfig.num_threads)]
 
     if GlobalConfig.env_name == 'air_fight':
-        # This particular env has a dll file 
+        # This particular env has a dll file
         # that must be loaded in main process
         # 艹tmd有个dll必须在主进程加载
         from MISSION.air_fight.environment.pytransform import pyarmor_runtime
@@ -108,7 +131,7 @@ def make_parallel_envs(process_pool, marker=''):
         # This particular env has a cython file that needs to be compiled in main process
         # that must be loaded in main process
         from MISSION.uhmap.SubTasks.cython_func import tear_number_apart
-    
+
     if GlobalConfig.num_threads > 1:
         envs = SuperpoolEnv(process_pool, env_args_dict_list)
     else:

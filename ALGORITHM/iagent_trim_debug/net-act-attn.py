@@ -1,3 +1,10 @@
+"""
+net-act-attn.py - iagent_trim_debug 基于注意力机制的动作网络
+
+实现了基于注意力机制的动作网络，作为 net.py 的替代方案。
+专注于使用 Transformer 风格的多头注意力进行动作选择。
+"""
+
 import math
 import torch,time
 import torch.nn as nn

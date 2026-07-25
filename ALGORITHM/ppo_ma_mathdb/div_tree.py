@@ -1,3 +1,9 @@
+"""
+div_tree.py - 分割树模块（ppo_ma_mathdb 版本）
+
+ppo_ma_mathdb 算法的分割树实现。
+"""
+
 import torch
 import torch.nn as nn
 import numpy as np

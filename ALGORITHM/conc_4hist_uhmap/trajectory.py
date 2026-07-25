@@ -1,3 +1,8 @@
+# ============================================================
+# 模块: trajectory.py
+# 用途: 轨迹管理模块，定义轨迹数据结构、GAE 回报计算、
+#       轨迹池管理和批量训练触发机制。
+# ============================================================
 # cython: language_level=3
 from config import GlobalConfig
 import numpy as np
@@ -9,7 +14,10 @@ from UTIL.colorful import *
 from UTIL.tensor_ops import __hash__, my_view, np_one_hot, np_repeat_at, np_softmax, scatter_with_nan
 
 class trajectory(TRAJ_BASE):
-
+    """
+    单条轨迹数据结构。
+    继承 TRAJ_BASE，扩展了奖励前推、GAE 回报计算等功能。
+    """
     def __init__(self, traj_limit, env_id):
         super().__init__(traj_limit, env_id)
         self.reference_track_name = 'value'

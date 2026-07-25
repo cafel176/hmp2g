@@ -1,3 +1,7 @@
+"""
+模块：UhmapJustAnIsland 子任务配置
+定义孤岛场景的智能体列表（飞机编队）。
+"""
 
 class SubTaskConfig():
     agent_list = [

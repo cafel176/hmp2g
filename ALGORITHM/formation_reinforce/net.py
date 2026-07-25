@@ -1,3 +1,7 @@
+# ============================================================
+# 模块: net.py
+# 用途: 策略网络（编队版），支持编队相关的输入编码。
+# ============================================================
 import math
 import torch
 import torch.nn as nn
@@ -170,6 +174,9 @@ class Pnet(nn.Module):
     network initialize
 """
 class Net(nn.Module):
+    """
+    策略网络（编队版）。
+    """
     def __init__(self, num_agents, n_basic_dim, obs_dim, n_action, K_EMod=2, hidden_dim=128, use_m_gpu=None, use_normalization=True, seperate_critic=False):
         super().__init__()
         n_agent = num_agents

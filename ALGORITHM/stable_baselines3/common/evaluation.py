@@ -1,3 +1,9 @@
+"""
+evaluation.py - 策略评估工具
+
+提供策略的在线评估功能。
+"""
+
 import warnings
 from typing import Any, Callable, Dict, List, Optional, Tuple, Union
 

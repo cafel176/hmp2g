@@ -1,3 +1,7 @@
+# ============================================================
+# 模块: ppo.py
+# 用途: PPO 训练器，包含轨迹采样和双裁剪 PPO 损失计算。
+# ============================================================
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
@@ -10,6 +14,9 @@ from UTIL.tensor_ops import _2tensor
 
 
 class PPO():
+    """
+    PPO 训练器。
+    """
     def __init__(self, policy_and_critic, mcv=None):
         from .reinforce_foundation import CoopAlgConfig
         self.policy_and_critic = policy_and_critic

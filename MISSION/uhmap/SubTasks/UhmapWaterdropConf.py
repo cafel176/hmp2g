@@ -1,3 +1,7 @@
+"""
+模块：UhmapWaterdrop 子任务配置
+定义水滴场景的智能体列表（舰船）。
+"""
 
 class SubTaskConfig():
     agent_list = [

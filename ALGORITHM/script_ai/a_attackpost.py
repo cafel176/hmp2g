@@ -1,3 +1,9 @@
+"""
+a_attackpost.py - 攻击点位脚本 AI
+
+实现攻击型智能体的点位选择和移动策略。
+"""
+
 import numpy as np
 from UTIL.colorful import *
 from UTIL.tensor_ops import my_view, __hash__

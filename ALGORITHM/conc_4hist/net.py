@@ -1,3 +1,7 @@
+"""
+网络定义模块（conc_4hist 版本）
+定义策略网络 Net，在 conc 基础上支持 4 帧历史观测堆叠输入。
+"""
 import math
 import torch,time,random
 import torch.nn as nn

@@ -1,3 +1,7 @@
+"""
+模块：UhmapEscape 子任务配置
+定义逃脱场景的智能体列表（攻击者 + 逃脱者）。
+"""
 
 class SubTaskConfig():
     agent_list = [

@@ -1,3 +1,9 @@
+"""
+foundation copy.py - 异构强化学习算法基础框架（hete_league_hn_fix 备份版本）
+
+该文件是 foundation.py 的备份副本。
+"""
+
 import os, time, torch, traceback, shutil
 from typing import overload
 import numpy as np

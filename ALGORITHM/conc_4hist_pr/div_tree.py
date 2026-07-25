@@ -1,3 +1,9 @@
+# ============================================================
+# 模块: div_tree.py
+# 用途: 实现划分树 (Division Tree) 网络结构，用于智能体策略分化。
+#       通过动态调整划分层级来控制智能体间的参数共享程度，
+#       实现从"全共享"到"全独立"的渐进式策略分化。
+# ============================================================
 import torch
 import torch.nn as nn
 import numpy as np
@@ -7,6 +13,18 @@ from UTIL.tensor_ops import add_onehot_id_at_last_dim, repeat_at, _2tensor, gath
 
     
 class DivTree(nn.Module): # merge by MLP version
+    """
+    划分树 (Division Tree) 网络模块。
+    通过树状结构组织多个子网络，每个智能体根据当前划分层级分配到特定子网络。
+    支持浮点层级渐进式调整。
+    
+    关键属性:
+        n_agent: 智能体数量
+        div_tree: 划分树索引矩阵，形状为 (n_level, n_agent)
+        current_level: 当前使用的整数层级
+        current_level_floating: 浮点层级（支持渐进式增长）
+        nets: ModuleList，包含 n_agent 个子网络
+    """
     def __init__(self, input_dim, h_dim, n_action):
         super().__init__()
 
@@ -34,6 +52,13 @@ class DivTree(nn.Module): # merge by MLP version
         ])
 
     def set_to_init_level(self, auto_transfer=True):
+        """
+        将划分树设置为初始层级。
+        支持参数转移标志。
+        
+        参数:
+            auto_transfer: 是否自动迁移网络参数
+        """
         if self.init_level!=self.current_level:
             for i in range(self.current_level, self.init_level):
                 self.change_div_tree_level(i+1, auto_transfer)
@@ -41,6 +66,14 @@ class DivTree(nn.Module): # merge by MLP version
 
 
     def change_div_tree_level(self, level, auto_transfer=True):
+        """
+        改变划分树的层级，并可选地迁移网络参数。
+        同时更新浮点层级跟踪变量。
+        
+        参数:
+            level: 目标层级
+            auto_transfer: 是否自动迁移网络参数
+        """
         print('performing div tree level change (%d -> %d/%d) \n'%(self.current_level, level, self.max_level))
         self.current_level = level
         self.current_level_floating = level
@@ -78,6 +111,16 @@ class DivTree(nn.Module): # merge by MLP version
 
 
 def _2div(arr):
+    """
+    将数组中的连续相同值段二分划分。
+    对每个长度 >1 的连续段，将后半部分标记为新的索引值。
+    用于构建划分树的层级结构。
+    
+    参数:
+        arr: 输入索引数组
+    返回:
+        二分后的新索引数组
+    """
     arr_res = arr.copy()
     arr_pieces = []
     pa = 0
@@ -108,16 +151,4 @@ def _2div(arr):
     return arr_res
 
 def get_division_tree(n_agents):
-    agent2divitreeindex = np.arange(n_agents)
-    np.random.shuffle(agent2divitreeindex)
-    max_div = np.ceil(np.log2(n_agents)).astype(int)
-    levels = np.zeros(shape=(max_div+1, n_agents), dtype=int)
-    tree_of_agent = []*(max_div+1)
-    for ith, level in enumerate(levels):
-        if ith == 0: continue
-        res = _2div(levels[ith-1,:])
-        levels[ith,:] = res
-    res_levels = levels.copy()
-    for i, div_tree_index in enumerate(agent2divitreeindex):
-        res_levels[:, i] = levels[:, div_tree_index]
-    return res_levels
+    agent2divitreein

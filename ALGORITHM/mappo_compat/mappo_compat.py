@@ -1,3 +1,10 @@
+"""
+mappo_compat.py - MAPPO 兼容层
+
+实现 MAPPO (Multi-Agent PPO) 算法的兼容接口。
+通过调用外部 pymarl2 环境执行 MAPPO 训练。
+"""
+
 import numpy as np
 import copy
 import time

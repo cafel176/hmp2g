@@ -1,3 +1,8 @@
+"""
+轨迹池采样器模块
+定义 TrajPoolSampler 类，用于从轨迹池中采样小批量数据进行 PPO 训练。
+支持优势归一化、OOM 防护和灵活的键映射。
+"""
 import torch, math
 import torch.nn as nn
 import torch.nn.functional as F
@@ -12,6 +17,18 @@ from config import GlobalConfig as cfg
 from UTIL.gpu_share import GpuShareUnit
 
 class TrajPoolSampler():
+    """轨迹池采样器
+    
+    将轨迹池中的数据拼接成大 batch，然后按需分成小批量供 PPO 训练使用。
+    支持优势归一化、键名重映射和 GPU OOM 防护。
+    
+    关键属性:
+        n_pieces_batch_division (int): 批次分割份数
+        big_batch_size (int): 拼接后的大 batch 大小
+        container (dict): 存储所有拼接后的数据
+        mini_batch_size (int): 小批量大小
+        prevent_batchsize_oom (bool): 是否启用 OOM 防护
+    """
     def __init__(self, 
             n_div, 
             traj_pool, 
@@ -24,6 +41,21 @@ class TrajPoolSampler():
             advantage_norm=True,
             exclude_eprsn_in_norm=False,
             mcv=None):
+        """初始化轨迹池采样器
+        
+        参数:
+            n_div (int): 批次分割份数（mini-batch 数量）
+            traj_pool (list): 轨迹池列表
+            flag (str): 标志，必须是 'train'
+            req_dict (list): 需要提取的数据键名列表
+            return_rename (str): 回报数据的目标键名
+            value_rename (str): 价值数据的目标键名
+            advantage_rename (str): 优势数据的目标键名
+            prevent_batchsize_oom (bool): 是否启用 OOM 防护
+            advantage_norm (bool): 是否对优势进行归一化
+            exclude_eprsn_in_norm (bool): 归一化时是否排除共振策略样本
+            mcv: 监控控制器，可选
+        """
         self.n_pieces_batch_division = n_div
         self.prevent_batchsize_oom = prevent_batchsize_oom    
         self.mcv = mcv
@@ -84,9 +116,15 @@ class TrajPoolSampler():
         self.do_once_fin = False
 
     def __len__(self):
+        """返回小批量的数量"""
         return self.n_pieces_batch_division
 
     def reminder(self, n_sample):
+        """打印样本丢弃提醒
+        
+        参数:
+            n_sample (int): 实际使用的样本数
+        """
         if not self.do_once_fin:
             self.do_once_fin = True
             drop_percent = (self.big_batch_size-n_sample) / self.big_batch_size*100
@@ -100,6 +138,14 @@ class TrajPoolSampler():
                 print_('droping %.1f percent samples..'%(drop_percent))
 
     def get_sampler(self):
+        """获取批量采样器
+        
+        如果不启用 OOM 防护，直接使用随机子集采样器。
+        如果启用 OOM 防护，先确定最大样本数再采样。
+        
+        返回:
+            BatchSampler: PyTorch 批量采样器
+        """
         if not self.prevent_batchsize_oom:
             sampler = BatchSampler(SubsetRandomSampler(range(self.big_batch_size)), self.mini_batch_size, drop_last=False)
         else:
@@ -110,6 +156,14 @@ class TrajPoolSampler():
         return sampler
 
     def reset_and_get_iter(self):
+        """重置采样器并返回迭代器
+        
+        生成器函数，每次 yield 一个小批量数据。
+        对嵌套键（含 >）进行重组，将子键合并回父键字典。
+        
+        Yields:
+            dict: 小批量数据字典
+        """
         self.sampler = self.get_sampler()
         for indices in self.sampler:
             selected = {}
@@ -125,6 +179,14 @@ class TrajPoolSampler():
 
 
     def determine_max_n_sample(self):
+        """确定最大可采样数（OOM 防护）
+        
+        使用类级别的历史记录来逐步调整 batch size。
+        如果之前发生过 OOM，会使用前一个安全值。
+        
+        返回:
+            int: 最大样本数
+        """
         assert self.prevent_batchsize_oom
         if not hasattr(TrajPoolSampler,'MaxSampleNum'):
             # initialization

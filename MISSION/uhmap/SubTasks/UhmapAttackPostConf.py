@@ -1,3 +1,7 @@
+"""
+模块：UhmapAttackPost 子任务配置
+定义进攻阵地场景的智能体列表和初始化。
+"""
 
 class SubTaskConfig():
     agent_list = [

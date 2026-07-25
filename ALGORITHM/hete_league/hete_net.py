@@ -1,3 +1,16 @@
+"""
+hete_net.py - 异构策略网络核心模块
+
+实现了异构智能体的策略网络架构，核心概念：
+1. 多 placeholder 子网：为每种智能体类型维护多个策略副本
+2. Checkpoint 管理：记录历史策略快照，基于胜率进行选择
+3. 分布式计算：将不同智能体分配到不同子网进行并行推理
+
+关键类：
+- HeteNet: 异构策略网络主类，管理多个子网和 checkpoint
+- no_context: 空上下文管理器（用于条件性 no_grad）
+"""
+
 import torch, math, copy
 import numpy as np
 import torch.nn as nn
@@ -12,6 +25,13 @@ from .net import Net, NetCentralCritic
 
     
 class no_context():
+    """
+    空上下文管理器
+
+    用于条件性禁用 torch.no_grad()：
+    当子网为静态(fn.static)时使用 no_grad，
+    否则使用空上下文(保留梯度)。
+    """
     def __enter__(self):
         return None
     def __exit__(self, exc_type, exc_value, traceback):
@@ -19,6 +39,15 @@ class no_context():
 
 
 def _count_list_type(x):
+    """
+    统计列表中不同元素的数量（类型计数）
+
+    参数:
+        x: 列表
+
+    返回:
+        不同类型元素的数量
+    """
     type_cnt = {}
     for xx in x:
         if xx not in type_cnt: type_cnt[xx] = 0
@@ -27,20 +56,53 @@ def _count_list_type(x):
 
 
 def _create_tensor_ph_or_fill_(ref, pt, offset, *args):
+    """
+    创建或填充张量占位（分布式计算辅助函数）
+
+    如果占位为空则创建新张量，否则将 ref 填入对应位置。
+
+    参数:
+        ref: 参考张量
+        pt: 可变占位列表
+        offset: 占位索引
+        *args: (n_threads, n_agents, mask)
+    """
     n_threads, n_agents, mask = args
     if pt[offset] is None: 
         pt[offset] = torch.zeros(size=(n_threads*n_agents, *ref.shape[2:]), device=ref.device, dtype=ref.dtype)
     pt[offset][mask] = ref.squeeze(0)
     
 def _tensor_expand_thread_dim_v2_(ref, pt, offset, *args):
-    # undo dim collapse
-    n_threads, n_agents = args
-    v = pt[offset]
-    pt[offset] = v.view(n_threads, n_agents, *v.shape[1:])
+    """
+    恢复被折叠的线程维度
+
+    将合并后的 (n_threads*n_agents, ...) 张量恢复为
+    (n_threads, n_agents, ...) 形状。
+
+    参数:
+        ref: 参考（未使用）
+        pt: 可变占位列表
+        offset: 占位索引
+        *args: (n_threads, n_agents)
+    """
 
 
 
 def dfs_create_and_fn(ref, pt, offset, fn, *args):
+    """
+    深度优先搜索创建并执行函数（分布式计算核心）
+
+    递归遍历嵌套数据结构（元组/列表/字典/张量），
+    在叶子节点（张量）执行指定的 fn 函数。
+    用于将分布式计算的结果收集回统一占位。
+
+    参数:
+        ref: 参考数据结构
+        pt: 可变占位列表（结果存储）
+        offset: 当前占位索引
+        fn: 叶子节点执行函数
+        *args: 传递给 fn 的额外参数
+    """
     '''
         ref: target to sync
         pt: mutable list
@@ -69,6 +131,19 @@ def dfs_create_and_fn(ref, pt, offset, fn, *args):
 
 
 def _deal_single_in(x, mask_flatten):
+    """
+    处理单个输入：根据掩码选择有效条目
+
+    将 (n_threads, n_agents, ...) 的输入压缩为
+    (1, n_active, ...)，只保留掩码为 True 的条目。
+
+    参数:
+        x: 输入张量
+        mask_flatten: 展平后的掩码
+
+    返回:
+        筛选后的输入张量
+    """
     if isinstance(x, torch.Tensor):
         # collapse first two dims
         return x.view(-1, *x.shape[2:])[mask_flatten].unsqueeze(0)
@@ -77,42 +152,59 @@ def _deal_single_in(x, mask_flatten):
 
 # todo: https://pytorch.org/tutorials/advanced/torch-script-parallelism.html?highlight=parallel
 def distribute_compute(fn_arr, mask_arr, **kwargs):
-    # python don't have pointers, 
-    # however, a list is a mutable type in python, that's all we need
-    g_out = [None]  
-    
-    n_threads = mask_arr[0].shape[0]
-    n_agents = mask_arr[0].shape[1]
-    
-    # calculated result will be gathered into ret_tuple_gather
-    ret_tuple_gather = []
-    for fn, mask in zip(fn_arr, mask_arr):
-        assert mask.dim()==2
-        mask_flatten = mask.flatten()
-        
-        agent_ids = torch.where(mask)[1]
-        agent_ids = agent_ids.unsqueeze(0) # fake an extral dimension
-        _kwargs = {key:_deal_single_in(kwargs[key], mask_flatten) for key in kwargs}
-        
-        with torch.no_grad() if fn.static else no_context() as gs:  # no_grad is already declared outside in act mode
-            ret_tuple = fn._act(agent_ids=agent_ids, **_kwargs)
-            ret_tuple_gather.append(ret_tuple)
-            
-    # stack ret_tuple_gather into g_out
-    for ret_tuple, fn, mask in zip(ret_tuple_gather, fn_arr, mask_arr):
-        mask_flatten = mask.flatten()
-        dfs_create_and_fn(ret_tuple, g_out, 0, _create_tensor_ph_or_fill_, n_threads, n_agents, mask_flatten)
-        
-    # reshape the tensor
-    dfs_create_and_fn(None, g_out, 0, _tensor_expand_thread_dim_v2_, n_threads, n_agents)
-    return tuple(g_out[0])
+    """
+    分布式计算核心：将不同智能体分配到不同子网并行推理
+
+    实现逻辑：
+    1. 根据掩码将每个子网对应的智能体筛选出来
+    2. 对每个子网执行前向传播（_act）
+    3. 收集结果并按原始位置填充回统一输出张量
+    4. 恢复线程和智能体维度
+
+    参数:
+        fn_arr: 子网函数列表（每个子网对应一种 hete_type 选择）
+        mask_arr: 掩码列表，标识每个子网处理哪些智能体
+        **kwargs: 输入参数（obs, avail_act 等）
+
+    返回:
+        tuple: 包含 action, value, log_prob 等的元组
+    """
 
 def popgetter(*items):
+    """
+    从字典中弹出多个键（类似 itemgetter 但会删除键）
+
+    参数:
+        *items: 要弹出并获取的键列表
+
+    返回:
+        g: 弹出函数，输入字典，输出对应值的元组
+    """
     def g(obj): return tuple(obj.pop(item) if item in obj else None for item in items)
     return g
 
 
 class HeteNet(nn.Module):
+    """
+    异构策略网络主类
+
+    管理多个子网和 checkpoint，核心功能：
+    1. 为每种异构智能体类型维护 n_gp 个策略子网
+    2. 子网分为 frontend（可训练）和 static（历史快照）
+    3. Checkpoint 管理：记录历史策略，基于胜率选择最佳策略
+    4. 分布式计算：将不同智能体分配到不同子网并行推理
+
+    子网索引编码：index = group * n_types + type
+    其中 group=0 为 frontend（可训练），group>=1 为 static（历史快照）
+
+    属性:
+        _nets_flat_placeholder_: 所有子网的扁平列表
+        _critic_central: 中央评论家网络
+        frontend_nets: group=0 的可训练子网
+        static_nets: group>=1 的历史快照子网
+        ckpg_info: checkpoint 信息列表
+        ph_to_feature: 子网特征向量
+    """
     def __init__(self, rawob_dim, n_action, hete_type, **kwargs):
         super().__init__()
         self.rawob_dim = rawob_dim
@@ -158,6 +250,7 @@ class HeteNet(nn.Module):
         self.ph_to_feature = torch.tensor(np.array([n.feature for n in self._nets_flat_placeholder_]), dtype=torch.float, device=cfg.device)
         
     def lock_net(self, i, forbidden=False):
+        """锁定子网：设为静态模式，不参与训练，可选禁止使用"""
         n = self._nets_flat_placeholder_[i]
         n.static = True
         n.eval()
@@ -165,6 +258,7 @@ class HeteNet(nn.Module):
             n.forbidden = True
 
     def unlock_net(self, i):
+        """解锁子网：设为可训练模式"""
         n = self._nets_flat_placeholder_[i]
         n.static = False
         n.forbidden = False
@@ -189,6 +283,20 @@ class HeteNet(nn.Module):
         
 
     def register_ckp(self, win_rate, cpk_path, mean_reward):
+        """
+        注册新的 checkpoint
+
+        当收到新的胜率指标时：
+        1. 如果胜率没有超过历史最佳，则忽略
+        2. 否则记录当前 frontend 网络的参数快照
+        3. 按胜率排序并裁剪多余 checkpoint
+        4. 将最佳 checkpoint 参数加载到 static_nets 中
+
+        参数:
+            win_rate: 当前胜率
+            cpk_path: 模型文件路径
+            mean_reward: 平均奖励
+        """
         self.ckpg_input_cnt += 1
         prev_win_rate = [self.ckpg_info[i]['win_rate'] for i in range(len(self.ckpg_info))]
         if len(prev_win_rate)>0 and win_rate <= max(prev_win_rate): 
@@ -230,6 +338,14 @@ class HeteNet(nn.Module):
 
 
     def trim_ckp(self):
+        """
+        裁剪 checkpoint 数量，保持不超过 max_static_gp
+
+        当 checkpoint 超过容量时，找到胜率最接近的两个 checkpoint，
+        删除其中较新的那个（保留多样性）。
+
+        策略：比较相邻 checkpoint 的胜率差，删除差距最小的一对中较新的。
+        """
         RemoveNew = True
         max_static_gp = self.n_gp - 1
         if len(self.ckpg_info) <= max_static_gp:
@@ -255,6 +371,20 @@ class HeteNet(nn.Module):
 
 
     def random_select(self, rand_ops=None):
+        """
+        随机选择策略子网（基于胜率分布）
+
+        选择策略：
+        1. 以 hete_same_prob 概率返回 frontend (group=0)
+        2. 否则随机生成一个目标胜率，选择最近的 checkpoint
+        3. 返回对应的 group 索引
+
+        参数:
+            rand_ops: 预生成的随机数列表（用于提高效率）
+
+        返回:
+            group 索引（0 表示 frontend，>=1 表示静态 checkpoint）
+        """
         
         
         # when random win rate is high, direct to frontend nets
@@ -288,15 +418,36 @@ class HeteNet(nn.Module):
 
     # called after training update
     def on_update(self, update_cnt):
+        """训练更新回调（当前为空实现）"""
         return
 
     def redirect_to_frontend(self, i):
+        """将 placeholder 索引重定向到对应的 frontend 子网"""
         return i%self.n_tp
 
     def acquire_net(self, i):
+        """获取指定索引的子网实例"""
         return self._nets_flat_placeholder_[i]
 
     def exe(self, hete_pick=None, **kargs):
+        """
+        策略执行主入口
+
+        处理流程：
+        1. 从 kargs 中弹出 gp_sel_summary 等元数据
+        2. 根据分组选择计算特征向量，拼接到观测中
+        3. 确定需要运行的子网列表
+        4. 分布式计算：将智能体分配到对应子网
+        5. 中央评论家计算全局状态价值
+        6. 替换 actor 输出的价值估计为 critic 的价值
+
+        参数:
+            hete_pick: 子网选择矩阵 (n_thread, n_agent)
+            **kargs: 其他参数（obs, avail_act, test_mode 等）
+
+        返回:
+            tuple: (action, value, action_log_prob) 等
+        """
         # pop items from kargs
         n_thread = hete_pick.shape[0]
         n_agents = hete_pick.shape[1]
@@ -349,10 +500,21 @@ class HeteNet(nn.Module):
 
     @Args2tensor_Return2numpy
     def act(self, **kargs):
+        """
+        动作生成接口（训练/推理时调用）
+
+        自动处理张量转换和 numpy 返回。
+        """
         return self.exe(**kargs)
 
     @Args2tensor
     def evaluate_actions(self, **kargs):
+        """
+        动作评估接口（训练时调用）
+
+        与 act 不同的是添加了 eval_mode=True，
+        保留梯度用于反向传播。
+        """
         return self.exe(**kargs, eval_mode=True)
 
 

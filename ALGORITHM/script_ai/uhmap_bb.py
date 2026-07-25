@@ -1,3 +1,9 @@
+"""
+uhmap_bb.py - UHMap 夺旗模式脚本 AI
+
+实现 UHMap 夺旗（Capture the Flag）模式的脚本 AI 策略。
+"""
+
 import copy
 from math import sqrt
 import numpy as np

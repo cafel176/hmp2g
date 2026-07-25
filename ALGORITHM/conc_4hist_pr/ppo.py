@@ -1,3 +1,9 @@
+# ============================================================
+# 模块: ppo.py
+# 用途: 实现 PPO (Proximal Policy Optimization) 训练算法，
+#       包括轨迹采样、GAE 优势估计、裁剪 PPO 损失计算、
+#       以及梯度更新流程。
+# ============================================================
 import torch, math, traceback
 import torch.nn as nn
 import torch.nn.functional as F
@@ -11,6 +17,16 @@ from UTIL.tensor_ops import my_view, scatter_with_nan, sample_balance
 from config import GlobalConfig as cfg
 from UTIL.gpu_share import GpuShareUnit
 class TrajPoolSampler():
+    """
+    轨迹池采样器。
+    将收集到的轨迹数据组织成批次，支持批量采样和
+    防止 OOM 的自适应样本量缩减。
+    
+    关键属性:
+        container: 存储各字段数据的字典
+        big_batch_size: 总样本数
+        mini_batch_size: 每小批样本数
+    """
     def __init__(self, n_div, traj_pool, flag, prevent_batchsize_oom=False):
         self.n_pieces_batch_division = n_div
         self.prevent_batchsize_oom = prevent_batchsize_oom    
@@ -63,9 +79,17 @@ class TrajPoolSampler():
         self.mini_batch_size = math.ceil(self.big_batch_size / self.n_pieces_batch_division)  
 
     def __len__(self):
+        """返回批次划分数量。"""
         return self.n_pieces_batch_division
 
     def determine_max_n_sample(self):
+        """
+        确定最大样本量（用于防止 OOM）。
+        维护一个样本量历史列表，遇到 OOM 时回退到之前成功的值。
+        
+        返回:
+            max_n_sample: 当前可用的最大样本数
+        """
         assert self.prevent_batchsize_oom
         if not hasattr(TrajPoolSampler,'MaxSampleNum'):
             # initialization
@@ -83,6 +107,13 @@ class TrajPoolSampler():
         return max_n_sample
 
     def reset_and_get_iter(self):
+        """
+        重置采样器并返回迭代器。
+        支持防止 OOM 功能。
+        
+        返回:
+            迭代器，每次 yield 一个小批次数据字典
+        """
         if not self.prevent_batchsize_oom:
             self.sampler = BatchSampler(SubsetRandomSampler(range(self.big_batch_size)), self.mini_batch_size, drop_last=False)
         else:
@@ -136,6 +167,17 @@ def est_check(x, y):
     return
 
 class PPO():
+    """
+    PPO (Proximal Policy Optimization) 训练器。
+    实现双裁剪 PPO 算法，支持 Actor 和 Critic 分开优化。
+    
+    关键属性:
+        policy_and_critic: 策略网络
+        at_optimizer: Actor 优化器
+        ct_optimizer: Critic 优化器
+        clip_param: PPO 裁剪参数
+        ppo_epoch: PPO 训练轮数
+    """
     def __init__(self, policy_and_critic, ppo_config, mcv=None):
         self.policy_and_critic = policy_and_critic
         self.clip_param = ppo_config.clip_param
@@ -284,6 +326,18 @@ class PPO():
 
 
     def establish_pytorch_graph(self, flag, sample, n):
+        """
+        构建 PyTorch 计算图并计算损失。
+        包含双裁剪 PPO 策略损失、价值损失、熵奖励和威胁估计损失。
+        
+        参数:
+            flag: 任务标识
+            sample: 采样数据字典
+            n: epoch 索引
+        返回:
+            loss_final: 组合后的总损失
+            others: 包含各子损失和指标的字典
+        """
         obs = _2tensor(sample['obs'])
         advantage = _2tensor(sample['advantage'])
         action = _2tensor(sample['action'])

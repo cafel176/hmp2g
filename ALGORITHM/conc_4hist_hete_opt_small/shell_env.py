@@ -1,3 +1,7 @@
+"""
+环境交互包装模块（conc_4hist_hete_opt_small 版本）
+针对小型异构智能体场景优化的环境交互包装器。
+"""
 import numpy as np
 from config import GlobalConfig
 from UTIL.colorful import *

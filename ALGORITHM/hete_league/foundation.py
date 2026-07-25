@@ -1,3 +1,17 @@
+"""
+foundation.py - 异构强化学习算法基础框架
+
+该模块定义了异构强化学习算法的核心框架，包括：
+1. AlgorithmConfig: 算法配置类，可被 JSON 配置动态注入
+2. ReinforceAlgorithmFoundation: 强化学习算法基类，集成 PPO 训练、轨迹管理、模型保存/加载
+
+该框架支持：
+- 异构智能体类型（heterogeneous agents）
+- 策略共振（policy resonance）
+- 在线配置修改（ConfigOnTheFly）
+- 轨迹池批量训练
+"""
+
 import os, time, torch, traceback, shutil
 from typing import overload
 import numpy as np
@@ -64,6 +78,17 @@ class AlgorithmConfig:
     debug = False
     
 def str_array_to_num(str_arr):
+    """
+    将字符串数组映射为整数编码
+
+    对异构智能体类型名称进行编码，每种类型分配唯一整数ID。
+
+    参数:
+        str_arr: 字符串数组（如智能体类型名）
+
+    返回:
+        out_arr: 整数编码数组
+    """
     out_arr = []
     buffer = {}
     for str in str_arr:
@@ -73,11 +98,38 @@ def str_array_to_num(str_arr):
     return out_arr
 
 def itemgetter(*items):
-    # same with operator.itemgetter
+    """
+    自定义 itemgetter（类似 operator.itemgetter）
+
+    从字典中安全地获取多个键对应的值，不存在的键返回 None。
+
+    参数:
+        *items: 要获取的键列表
+
+    返回:
+        g: 获取函数，输入字典，输出对应值的元组
+    """
     def g(obj): return tuple(obj[item] if item in obj else None for item in items)
     return g
 
 class ReinforceAlgorithmFoundation(RLAlgorithmBase):
+    """
+    强化学习算法基类
+
+    继承自 RLAlgorithmBase，实现了完整的 PPO 训练流程：
+    1. 异构智能体策略初始化
+    2. 动作生成与轨迹收集
+    3. 轨迹管理与批量训练
+    4. 模型保存与加载
+    5. 在线配置修改支持
+
+    属性:
+        policy: 异构策略网络 (HeteNet)
+        trainer: PPO 训练器
+        traj_manager: 轨迹批量管理器
+        shell_env: 环境包装器，处理 obs 格式转换
+        stage_planner: 阶段规划器，控制策略共振
+    """
     def __init__(self, n_agent, n_thread, space, mcv=None, team=None):
         from .shell_env import ShellEnvWrapper, ActionConvertLegacy
         from .hete_net import HeteNet
@@ -124,6 +176,20 @@ class ReinforceAlgorithmFoundation(RLAlgorithmBase):
 
 
     def action_making(self, StateRecall, test_mode):
+        """
+        生成动作的主流程
+
+        从 StateRecall 中读取观测和状态信息，调用策略网络生成动作，
+        并将轨迹片段提交给轨迹管理器。
+
+        参数:
+            StateRecall: 状态召回字典，包含 obs, avail_act, hete_pick 等
+            test_mode: 是否为测试模式
+
+        返回:
+            action: 生成的动作数组
+            StateRecall: 更新后的状态召回字典（含 hook）
+        """
         # make sure hook is cleared
         assert ('_hook_' not in StateRecall)
         
@@ -190,6 +256,10 @@ class ReinforceAlgorithmFoundation(RLAlgorithmBase):
     def train(self):
         '''
             Get event from hmp task runner, save model now!
+            在环境交互间隙被调用，检查是否可以执行训练：
+            1. 如果轨迹池已满且阶段规划器允许，执行训练
+            2. 否则清空轨迹池（放弃旧数据）
+            3. 更新阶段规划器状态
         '''
         if self.traj_manager.can_exec_training():
             if self.stage_planner.can_exec_trainning():
@@ -205,6 +275,17 @@ class ReinforceAlgorithmFoundation(RLAlgorithmBase):
 
     # override parent function
     def on_notify(self, message, **kargs):
+        """
+        通知回调：当收到评估结果时保存模型
+
+        override 父类方法，在收到 win_rate 等评估指标时：
+        1. 保存当前模型到历史目录
+        2. 将 checkpoint 注册到策略网络
+
+        参数:
+            message: 通知消息
+            **kargs: 包含 win_rate, mean_reward 等评估指标
+        """
         win_rate = kargs['win_rate']
         mean_reward = kargs['mean_reward']
         
@@ -223,6 +304,14 @@ class ReinforceAlgorithmFoundation(RLAlgorithmBase):
             1. Update_cnt = 50, 100, ...
             2. Given info, indicating a hmp command
             3. A flag file is detected, indicating a save command from human
+
+            同时保存到两个位置：
+            - model.pt: 最新模型（覆盖）
+            - history_cpt/model_{info}.pt: 历史记录
+
+            参数:
+                update_cnt: 当前更新计数
+                info: 附加信息（如 win_rate 等）
         '''
         if not os.path.exists('%s/history_cpt/' % GlobalConfig.logdir): 
             os.makedirs('%s/history_cpt/' % GlobalConfig.logdir)

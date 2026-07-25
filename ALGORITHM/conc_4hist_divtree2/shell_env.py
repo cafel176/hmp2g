@@ -1,3 +1,7 @@
+"""
+环境交互包装模块（conc_4hist_divtree2 版本）
+包装算法与多智能体环境的交互，支持 DivTree 策略共振。
+"""
 import numpy as np
 from UTIL.colorful import *
 from UTIL.tensor_ops import my_view, __hash__, repeat_at

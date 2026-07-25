@@ -1,3 +1,7 @@
+"""
+模块：UhmapHuge 子任务
+大规模场景，支持大量智能体同时对抗（激光车 + 普通车）。
+"""
 import json, copy, re, os, inspect, os
 import numpy as np
 from UTIL.tensor_ops import my_view, repeat_at

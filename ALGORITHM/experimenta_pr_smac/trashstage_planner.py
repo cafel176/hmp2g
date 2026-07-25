@@ -1,3 +1,7 @@
+# ============================================================
+# 模块: trashstage_planner.py
+# 用途: 阶段规划器废弃版本，保留供参考。
+# ============================================================
 import math
 import numpy as np
 from .foundation import AlgorithmConfig

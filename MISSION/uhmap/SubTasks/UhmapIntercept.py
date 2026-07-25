@@ -1,3 +1,7 @@
+"""
+模块：UhmapIntercept 子任务
+拦截场景，智能体需要在指定位置拦截目标。
+"""
 import json, copy, re, os, inspect, os
 import numpy as np
 from UTIL.tensor_ops import my_view, repeat_at

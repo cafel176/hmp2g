@@ -1,3 +1,9 @@
+"""
+ccategorical.py - 分类分布采样模块（ppo_ma_mathdb 版本）
+
+ppo_ma_mathdb (PPO Multi-Agent Math Database) 算法的采样模块。
+"""
+
 from torch.distributions.categorical import Categorical
 import torch
 from .foundation import AlgorithmConfig

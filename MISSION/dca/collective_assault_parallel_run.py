@@ -1,3 +1,9 @@
+"""
+模块：DCA 环境并行运行与配置（collective_assault_parallel_run）
+定义了 DCA 场景的全局 Gym 环境包装器 collective_assaultGlobalEnv，
+支持批量多智能体环境（BatchMultiAgentEnv）。
+包含：配置类 ScenarioConfig、环境工厂函数、步进/重置/渲染等功能。
+"""
 import gym
 from gym import spaces
 import numpy as np
@@ -15,6 +21,7 @@ import cProfile, pstats
 from UTIL.tensor_ops import dir2rad
 
 def distance_matrix_AB(A, B):
+    """计算两个点集 A 和 B 之间的两两欧氏距离矩阵。"""
     assert A.shape[-1] == 2 # assert 2D situation
     assert B.shape[-1] == 2 # assert 2D situation
     n_A_subject = A.shape[-2]
@@ -27,13 +34,18 @@ def distance_matrix_AB(A, B):
     return dis
 
 
-class ScenarioConfig(object):  
-    '''
-        ScenarioConfig: This config class will be 'injected' with new settings from JSONC.
-        (E.g., override configs with ```python main.py --cfg example.jsonc```)
-        (As the name indicated, ChainVars will change WITH vars it 'chained_with' during config injection)
-        (please see UTIL.config_args to find out how this advanced trick works out.)
-    '''
+class ScenarioConfig(object):
+    """DCA 场景配置类。
+    
+    配置项可通过 JSONC 文件注入覆盖（如 main.py --cfg example.jsonc）。
+    支持 ChainVar 链式变量，当注入某个配置时，依赖它的变量会自动更新。
+    
+    主要配置分组：
+    - 智能体数量与物理参数
+    - 射击参数（射程、角度）
+    - 环境参数（干扰、地形）
+    - 训练参数（回合步数限制、奖励）
+    """
     num_guards = 50 # number of agents  (0, 150)
     num_attackers = 50  # number of opponents  (0, 150)
     agent_acc = 3.0 # agent acc (0.01, 10)
@@ -50,7 +62,7 @@ class ScenarioConfig(object):
     attacker_fluctuation = 20  # attacker fluctuation [0, num_attackers)
 
 
-    size = 5.0 # 
+    size = 5.0 #
     render = False
     render_with_unity = False
     render_ip_with_unity = '127.0.0.1:11088'
@@ -61,27 +73,27 @@ class ScenarioConfig(object):
     N_TEAM = 1
 
     N_AGENT_EACH_TEAM = [50,]
-    N_AGENT_EACH_TEAM_cv = ChainVar(lambda num_guards:[num_guards,], chained_with=['num_guards']) 
+    N_AGENT_EACH_TEAM_cv = ChainVar(lambda num_guards:[num_guards,], chained_with=['num_guards'])
 
     AGENT_ID_EACH_TEAM = [range(0,50),]
-    AGENT_ID_EACH_TEAM_cv = ChainVar(lambda num_guards:[range(0,num_guards),], chained_with=['num_guards']) 
+    AGENT_ID_EACH_TEAM_cv = ChainVar(lambda num_guards:[range(0,num_guards),], chained_with=['num_guards'])
 
     TEAM_NAMES = [ 'ALGORITHM.Starcraft.star_foundation->StarFoundation', ]
     obs_vec_length = 16
 
     num_entity = num_attackers
-    num_entity_cv = ChainVar(lambda num_attackers:num_attackers, chained_with=['num_attackers']) 
+    num_entity_cv = ChainVar(lambda num_attackers:num_attackers, chained_with=['num_attackers'])
 
     num_object = num_attackers + num_guards
-    num_object_cv = ChainVar(lambda num_attackers, num_guards: num_attackers+num_guards, chained_with=['num_attackers','num_guards']) 
+    num_object_cv = ChainVar(lambda num_attackers, num_guards: num_attackers+num_guards, chained_with=['num_attackers','num_guards'])
 
     uid_dictionary = {'agent_uid':range(0,50), 'entity_uid':range(50,100), 'guards_uid':range(0,50), 'attackers_uid':range(50,100)}
     uid_dictionary_cv = ChainVar(lambda num_guards,num_attackers :{
-        'agent_uid':range(0,num_guards), 
-        'entity_uid':range(num_guards,num_attackers+num_guards), 
-        'guards_uid':range(0,num_guards), 
+        'agent_uid':range(0,num_guards),
+        'entity_uid':range(num_guards,num_attackers+num_guards),
+        'guards_uid':range(0,num_guards),
         'attackers_uid':range(num_guards,num_attackers+num_guards)
-        }, chained_with=['num_guards','num_attackers']) 
+        }, chained_with=['num_guards','num_attackers'])
 
     dec_dictionary = {'alive':0, 'pos':range(1,3), 'ang':3, 'vel':range(4,6), 'id':6}
     StateProvided = False
@@ -99,12 +111,21 @@ class ScenarioConfig(object):
     REWARD_DEBUG_Value = 1
 
     n_actions = 7
- 
+
 def make_collective_assault_env(env_id, rank):
+    """创建 DCA 环境的工厂函数。
+    
+    Args:
+        env_id: 环境标识
+        rank: 环境编号（用于并行环境区分）
+    
+    Returns:
+        collective_assaultGlobalEnv 实例
+    """
     # scenario = gym.make('collective_assault-v1')
     from .collective_assault_env import collective_assaultEnvV1
-    scenario = collective_assaultEnvV1( numguards=ScenarioConfig.num_guards, 
-                                numattackers = ScenarioConfig.num_attackers, 
+    scenario = collective_assaultEnvV1( numguards=ScenarioConfig.num_guards,
+                                numattackers = ScenarioConfig.num_attackers,
                                 size=ScenarioConfig.size)
     # create world
     world = scenario.world
@@ -120,6 +141,12 @@ def make_collective_assault_env(env_id, rank):
 # environment for all agents in the multiagent world
 # currently code assumes that no agents will be created/destroyed at runtime!
 class collective_assaultGlobalEnv(gym.Env):
+    """DCA 环境的 Gym 包装器。
+    
+    将 collective_assaultEnvV1 包装为标准的 Gym 多智能体环境。
+    处理：动作设置、观测获取、奖励计算、回合终止判定、3D 渲染。
+    支持并行环境（仅 rank=0 的环境进行渲染）。
+    """
     metadata = {
         'render.modes' : ['human', 'rgb_array']
     }
@@ -130,13 +157,25 @@ class collective_assaultGlobalEnv(gym.Env):
     def __init__(self, world, reset_callback=None, reward_callback=None,
                  observation_callback=None, info_callback=None,
                  done_callback=None, shared_viewer=True, id = -1):
+        """初始化环境包装器。
+        
+        Args:
+            world: World 世界实例
+            reset_callback: 重置回调函数
+            reward_callback: 奖励计算回调
+            observation_callback: 观测生成回调
+            info_callback: 信息回调
+            done_callback: 终止判定回调
+            shared_viewer: 是否共享渲染器
+            id: 环境编号（0 号负责渲染）
+        """
         self.render_on = ScenarioConfig.render
         self.render_with_unity = ScenarioConfig.render_with_unity
         self.render_ip_with_unity = ScenarioConfig.render_ip_with_unity
         self.s_cfg = ScenarioConfig
         # 当并行时，只有0号环境可以渲染
         self.id = id
-        if self.id!=0: 
+        if self.id!=0:
             self.render_on = False
             self.render_with_unity = False
 
@@ -172,8 +211,8 @@ class collective_assaultGlobalEnv(gym.Env):
         obs_shapes = []
         self.agent_num = len(self.agents)
 
-        # action has 8 values: 
-        # nothing, +forcex, -forcex, +forcey, -forcey, +rot, -rot, shoot 
+        # action has 8 values:
+        # nothing, +forcex, -forcex, +forcey, -forcey, +rot, -rot, shoot
         self.action_spaces = None
         self.observation_spaces = None
 
@@ -190,6 +229,15 @@ class collective_assaultGlobalEnv(gym.Env):
         self._reset_render()
 
     def step(self, action_n):
+        """执行一步环境交互。
+        
+        流程：
+        1. 设置每个智能体的动作
+        2. 计算地形
+        3. 世界步进（物理 + 攻击）
+        4. 收集观测和奖励
+        5. 判定回合是否终止
+        """
         obs_n = []
         reward_n = []
         done_n = []
@@ -197,28 +245,28 @@ class collective_assaultGlobalEnv(gym.Env):
         self.agents = self.world.policy_agents
         for i, agent in enumerate(self.agents):
             self._set_action(action_n[i], agent, self.action_space) # sets the actions in the agent object
-        
+
         # calculate terrain
         self.world.set_terrain_adv()
         # advance world state
         ## actions are already set in the objects, so we can simply pass step without any argument
         self.world.step() # world is the collective_assault-v0 environment, step function is in core.py file
-        
+
         # record observation for each agent
         if ScenarioConfig.ObsAsUnity:
             o_, info_n = self._get_obs(self.agents[0])
             obs_n.append(o_)
 
-        
+
         for agent in self.agents: ##
-            if not ScenarioConfig.ObsAsUnity: 
+            if not ScenarioConfig.ObsAsUnity:
                 o_, info_ = self._get_obs(agent)
                 obs_n.append(o_)
                 info_n.append(info_)
             reward_n.append(self._get_reward(agent))
             # done_n.append(self._get_done(agent))
 
-        
+
         ## implement single done reflecting game state
         done, info = self._get_done()
         # info['others'] = info_n
@@ -237,8 +285,8 @@ class collective_assaultGlobalEnv(gym.Env):
             reward_n = [reward] * self.n
         self.world.time_step += 1
         obs_n = np.array(obs_n)
-        if self.render_on: 
-            if self.render_with_unity: 
+        if self.render_on:
+            if self.render_with_unity:
                 assert False
                 # self.unity_render()
             else:
@@ -246,6 +294,7 @@ class collective_assaultGlobalEnv(gym.Env):
         return obs_n, reward_n, done, info
 
     def reset(self):
+        """重置环境到初始状态。"""
         # reset world
         self.reset_callback()
         # reset renderer
@@ -262,7 +311,7 @@ class collective_assaultGlobalEnv(gym.Env):
         else:
             for agent in self.agents:
                 o_, info_ = self._get_obs(agent)
-                obs_n.append(o_)       
+                obs_n.append(o_)
                 info_n.append(info_)
         info = {}
         info['others'] = info_n
@@ -284,8 +333,14 @@ class collective_assaultGlobalEnv(gym.Env):
     # get done for the whole environment
     # unused right now -- agents are allowed to go beyond the viewing screen
     def _get_done(self):
+        """判断回合是否终止。
         
-        terminate_cond = [    
+        终止条件：
+        1. 所有攻击者死亡（防守方胜利）
+        2. 所有防守者死亡（攻击方胜利）
+        3. 达到最大步数限制（按存活比例判定胜负）
+        """
+        terminate_cond = [
             self.world.numAliveAttackers == 0,
             self.world.numAliveGuards == 0,
             self.world.time_step == self.world.max_time_steps-1
@@ -324,6 +379,11 @@ class collective_assaultGlobalEnv(gym.Env):
 
     # set env action for a particular agent
     def _set_action(self, action, agent, action_space, time=None):
+        """将动作编号转换为智能体的实际控制信号。
+        
+        支持离散动作模式和连续动作模式。
+        离散动作映射：0-无操作，1-右，2-左，3-上，4-下，5-右旋，6-左旋，7-射击。
+        """
         agent.act = np.zeros(self.world.dim_p)
         action = [action]
 
@@ -343,7 +403,7 @@ class collective_assaultGlobalEnv(gym.Env):
                 agent.can_fire = True #if action[0] == 7 else False
 
             else:
-                if self.force_discrete_action:       
+                if self.force_discrete_action:
                     d = np.argmax(action[0])
                     action[0][:] = 0.0
                     action[0][d] = 1.0
@@ -351,25 +411,25 @@ class collective_assaultGlobalEnv(gym.Env):
                     # print('action', action)
                     agent.act[0] += action[0][1] - action[0][2]    ## each is 0 to 1, so total is -1 to 1
                     agent.act[1] += action[0][3] - action[0][4]    ## same as above
-                    
+
                     ## simple shooting action
                     agent.can_fire = True if action[0][6]>0.5 else False   # a number greater than 0.5 would mean shoot
 
                     ## simple rotation model
                     agent.act[2] = 2*(action[0][5]-0.5)*agent.max_rot
-            
+
                 else:
                     agent.act = action[0]
             sensitivity = 5.0   # default if no value specified for accel
             if agent.accel is not None:
                 sensitivity = agent.accel
             agent.act[:2] *= sensitivity
-            
+
             ## remove used actions
             action = action[1:]
-        
 
-        
+
+
         # make sure we used all elements of action
         assert len(action) == 0
 
@@ -381,6 +441,11 @@ class collective_assaultGlobalEnv(gym.Env):
 
 
     def render(self):
+        """使用 Three.js 进行 3D 渲染。
+        
+        渲染内容包括：地形、智能体（锥体+方块）、坐标标注、
+        命中闪光特效、双方存活数量与胜负状态。
+        """
 
         if not hasattr(self, 'threejs_bridge'):
             from VISUALIZE.mcom import mcom
@@ -392,15 +457,15 @@ class collective_assaultGlobalEnv(gym.Env):
             self.threejs_bridge.set_style('font', fontPath='/examples/fonts/ttf/FZYTK.TTF', fontLineHeight=1500) # 注意不可以省略参数键值'fontPath=','fontLineHeight=' ！！！
             # self.threejs_bridge.set_style('gray')
             self.threejs_bridge.set_style('skybox6side',    # 设置天空盒子，注意不可以省略参数键值 !!
-                posx='/wget/snow_textures/posx.jpg',   
-                negx='/wget/snow_textures/negx.jpg',   
+                posx='/wget/snow_textures/posx.jpg',
+                negx='/wget/snow_textures/negx.jpg',
                 posy='/wget/snow_textures/negy.jpg',
                 negy='/wget/snow_textures/posy.jpg',
                 posz='/wget/snow_textures/posz.jpg',
                 negz='/wget/snow_textures/negz.jpg',
             )
             self.threejs_bridge.其他几何体之旋转缩放和平移('tower', 'BoxGeometry(1,1,1)',   0,0,0,  1,1,5, 0,0,-3) # 长方体
-            self.threejs_bridge.advanced_geometry_material('tower', 
+            self.threejs_bridge.advanced_geometry_material('tower',
                 map='/wget/hex_texture.jpg',
             )
             self.threejs_bridge.time_cnt = 0
@@ -444,7 +509,7 @@ class collective_assaultGlobalEnv(gym.Env):
         self.threejs_bridge.v2dx('tower2|1004|Gray|0.2', 0, 0, 1, ro_x=0, ro_y=0, ro_z=0, label_bgcolor='GhostWhite',
             label='<Blue>Blue(MARL AI)<Black>Agents Remain: <Blue>%d\n<Red>Red(Script AI)<Black>Agents Remain: <Red>%d \n%s<End>'%(n_blue, n_red, who_is_winning), label_color='DarkGreen', opacity=0)
 
- 
+
         for index, agent in enumerate(self.world.agents):
             x = agent.pos[0]; y = agent.pos[1]
             dir_ = dir2rad(agent.vel)
@@ -462,7 +527,7 @@ class collective_assaultGlobalEnv(gym.Env):
                 'cone|%d|%s|%.3f'%(agent.iden, color, size),
                 x, y, (agent.terrain-1)*show_lambda,
                 # label_bgcolor='Black', if self.s_cfg.Terrain_DEBUG:
-                ro_x=0, ro_y=0, ro_z=agent.atk_rad, 
+                ro_x=0, ro_y=0, ro_z=agent.atk_rad,
                 label='',
                 # label='T %.3f, R %.3f'%(agent.terrain, agent.shootBaseRadius*agent.terrain), if self.s_cfg.Terrain_DEBUG:
                 label_color='white', attack_range=0, opacity=1)
@@ -477,7 +542,7 @@ class collective_assaultGlobalEnv(gym.Env):
                 flash_color = 'DeepSkyBlue' if agent.attacker else 'Magenta'
                 self.threejs_bridge.flash(flash_type, src=agent.wasHitBy.iden, dst=agent.iden, dur=0.2, size=0.03, color=flash_color)
                 agent.wasHitBy = None
-                
+
         if self.s_cfg.Terrain_DEBUG:
             # 临时 - 调试地形
             # 计算双方距离
@@ -546,6 +611,7 @@ class collective_assaultGlobalEnv(gym.Env):
 
     # create receptor field locations in local coordinate frame
     def _make_receptor_locations(self, agent):
+        """在智能体局部坐标系中创建感受野位置（用于注意力机制）。"""
         receptor_type = 'polar'
         range_min = 0.05 * 2.0
         range_max = 1.00
@@ -568,6 +634,11 @@ class collective_assaultGlobalEnv(gym.Env):
 # vectorized wrapper for a batch of multi-agent environments
 # assumes all environments have the same observation and action space
 class BatchMultiAgentEnv(gym.Env):
+    """批量多智能体环境包装器。
+    
+    将多个环境实例合并为一个向量化环境，批量执行 step/reset/render。
+    所有环境必须具有相同的观测空间和动作空间。
+    """
     metadata = {
         'runtime.vectorized': True,
         'render.modes' : ['human', 'rgb_array']

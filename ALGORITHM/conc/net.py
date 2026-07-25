@@ -1,3 +1,8 @@
+"""
+网络定义模块（conc 版本）
+定义策略网络 Net 及其子模块 Concentration、SimpleAttention、Extraction_Module。
+实现基于注意力集中机制的策略和价值函数估计。
+"""
 import math
 import torch,time,random
 import torch.nn as nn
@@ -36,7 +41,26 @@ def weights_init(m):
     init_fn(m)
 
 class Concentration(nn.Module):
+    """注意力集中模块（conc 本地版本）
+    
+    与 ALGORITHM/common/conc.py 中的 Concentration 功能相同，
+    但本地版本支持 self-attention 子模块（adopt_selfattn）。
+    
+    关键属性:
+        n_focus_on (int): 关注的实体数量上限
+        skip_connect (bool): 是否使用跳跃连接
+        adopt_selfattn (bool): 是否在堆叠实体上应用自注意力
+    """
     def __init__(self, n_focus_on, h_dim, skip_connect=False, skip_connect_dim=0, adopt_selfattn=False):
+        """初始化注意力集中模块
+        
+        参数:
+            n_focus_on (int): 关注的最大实体数量
+            h_dim (int): 隐藏层维度
+            skip_connect (bool): 是否启用跳跃连接
+            skip_connect_dim (int): 跳跃连接的额外维度
+            adopt_selfattn (bool): 是否使用自注意力
+        """
         super().__init__()
         self.n_focus_on = n_focus_on
         self.skip_connect = skip_connect
@@ -52,11 +76,24 @@ class Concentration(nn.Module):
         self.init_parameters()
 
     def init_parameters(self):
+        """初始化网络参数"""
         for param in self.parameters():
             stdv = 1. / math.sqrt(param.size(-1))
             param.data.uniform_(-stdv, stdv)
 
     def forward(self, vs, ve, ve_dead, skip_connect_ze=None, skip_connect_zs=None):
+        """注意力集中前向传播
+        
+        参数:
+            vs: 自身特征向量
+            ve: 环境实体特征向量
+            ve_dead: 实体死亡掩码
+            skip_connect_ze: 实体的跳跃连接特征
+            skip_connect_zs: 自身的跳跃连接特征
+            
+        返回:
+            tuple: (v_C_final, v_M_final)
+        """
         mask = ve_dead
         Q = torch.matmul(vs, self.CT_W_query) 
         K = torch.matmul(ve, self.CT_W_key) 
@@ -101,7 +138,16 @@ class Concentration(nn.Module):
     #     return v_dead_stack
 
 class SimpleAttention(nn.Module):
+    """简单注意力模块（单头）
+    
+    使用单头注意力计算 Query-Key-Value 的加权聚合。
+    """
     def __init__(self, h_dim):
+        """初始化简单注意力模块
+        
+        参数:
+            h_dim (int): 隐藏层维度
+        """
         super().__init__()
         self.W_query = nn.Parameter(torch.Tensor(h_dim, h_dim))
         self.W_key = nn.Parameter(torch.Tensor(h_dim, h_dim))
@@ -109,11 +155,23 @@ class SimpleAttention(nn.Module):
         self.init_parameters()
 
     def init_parameters(self):
+        """初始化网络参数"""
         for param in self.parameters():
             stdv = 1. / math.sqrt(param.size(-1))
             param.data.uniform_(-stdv, stdv)
 
     def forward(self, k, q, v, mask=None):
+        """简单注意力前向传播
+        
+        参数:
+            k: Key 张量
+            q: Query 张量
+            v: Value 张量
+            mask: 注意力掩码
+            
+        返回:
+            注意力聚合后的输出
+        """
         Q = torch.matmul(q, self.W_query) 
         K = torch.matmul(k, self.W_key) 
         V = torch.matmul(v, self.W_val)
@@ -127,6 +185,10 @@ class SimpleAttention(nn.Module):
 
 
 class Extraction_Module(nn.Module): # merge by MLP version
+    """特征提取模块（MLP 融合版本）
+    
+    使用自注意力 + MLP 对智能体编码进行特征提取和融合。
+    """
     def __init__(self, hidden_dim=128, activate_output=False):
         super().__init__()
         h_dim = hidden_dim
@@ -153,6 +215,16 @@ class Extraction_Module(nn.Module): # merge by MLP version
     network initialize
 """
 class Net(nn.Module):
+    """策略网络（conc 版本）
+    
+    基于注意力集中机制的策略网络，支持 DualConc（双通道注意力集中）。
+    输出动作 logits、状态价值和威胁度估计。
+    
+    关键属性:
+        dual_conc (bool): 是否使用双通道注意力集中
+        alternative_critic (bool): 是否使用替代评论家
+        use_normalization (bool): 是否使用观测归一化
+    """
     def __init__(self, 
                     rawob_dim, 
                     n_action, 

@@ -1,3 +1,7 @@
+"""
+轨迹管理模块（conc_4hist_hete_opt_small 版本）
+针对小型异构智能体场景优化的轨迹管理和 GAE 计算。
+"""
 # cython: language_level=3
 from config import GlobalConfig
 import numpy as np

@@ -1,3 +1,9 @@
+"""
+env_util.py - 环境工具函数
+
+提供环境的创建、包装和验证功能。
+"""
+
 import os
 from typing import Any, Callable, Dict, Optional, Type, Union
 

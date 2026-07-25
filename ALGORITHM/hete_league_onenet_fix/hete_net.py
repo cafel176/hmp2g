@@ -1,3 +1,10 @@
+"""
+hete_net.py - 异构策略网络核心模块（hete_league_onenet_fix 版本）
+
+实现了异构智能体的策略网络架构。
+hete_league_onenet_fix 变体。
+"""
+
 from config import GlobalConfig as cfg
 from UTIL.tensor_ops import Args2tensor_Return2numpy, Args2tensor, __hashn__, __hash__, repeat_at, gather_righthand, my_view
 from .foundation import AlgorithmConfig

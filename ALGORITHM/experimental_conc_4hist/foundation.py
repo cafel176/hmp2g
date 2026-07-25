@@ -1,3 +1,7 @@
+# ============================================================
+# 模块: foundation.py
+# 用途: 算法基础框架类，管理策略网络、PPO 训练器和阶段规划器。
+# ============================================================
 import os, time, torch, shutil
 import numpy as np
 from UTIL.colorful import *
@@ -6,6 +10,9 @@ from ALGORITHM.common.traj_gae import BatchTrajManager
 from ALGORITHM.common.rl_alg_base import RLAlgorithmBase
 from ALGORITHM.common.onfly_config import ConfigOnFly
 class AlgorithmConfig:
+    """
+    算法配置类。
+    """
     '''
         AlgorithmConfig: This config class will be 'injected' with new settings from json.
         (E.g., override configs with ```python main.py --cfg example.jsonc```)
@@ -51,6 +58,9 @@ class AlgorithmConfig:
 
 
 class ReinforceAlgorithmFoundation(RLAlgorithmBase, ConfigOnFly):
+    """
+    强化学习算法基础框架类（实验性 4历史版）。
+    """
     def __init__(self, n_agent, n_thread, space, mcv=None, team=None):
         self.n_thread = n_thread
         self.n_agent = n_agent

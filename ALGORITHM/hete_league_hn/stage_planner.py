@@ -1,3 +1,10 @@
+"""
+stage_planner.py - 策略共振阶段规划器（hete_league_hn 版本）
+
+管理策略共振（Policy Resonance）的生命周期。
+hete_league_hn 变体。
+"""
+
 from .foundation import AlgorithmConfig
 from UTIL.colorful import *
 

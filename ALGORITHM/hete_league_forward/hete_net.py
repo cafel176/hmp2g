@@ -1,3 +1,11 @@
+"""
+hete_net.py - 异构策略网络核心模块（hete_league_forward 版本）
+
+实现了异构智能体的策略网络架构，核心概念：
+1. 多 placeholder 子网：为每种智能体类型维护多个策略副本
+2. 分布式计算：将不同智能体分配到不同子网进行并行推理
+"""
+
 from config import GlobalConfig as cfg
 from UTIL.tensor_ops import Args2tensor_Return2numpy, Args2tensor, __hashn__, __hash__, repeat_at, gather_righthand, my_view
 from .foundation import AlgorithmConfig

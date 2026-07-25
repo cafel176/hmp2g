@@ -1,3 +1,8 @@
+# ============================================================
+# 模块: ccategorical.py
+# 用途: 自定义分类分布采样器，支持策略共鸣 (Policy Resonance) 模式，
+#       通过 yita 参数控制最大概率动作的选择策略。
+# ============================================================
 from torch.distributions.categorical import Categorical
 import torch
 from .foundation import AlgorithmConfig
@@ -7,6 +12,17 @@ EPS = 1e-9
 # yita = p_hit = 0.14
 
 def random_process(probs, rsn_flag):
+    """
+    基础随机采样过程。
+    当 rsn_flag=True 时直接选择最大概率动作（共鸣模式）；
+    否则通过 yita 重新校准概率后采样。
+    
+    参数:
+        probs: 动作概率分布
+        rsn_flag: 策略共鸣标志
+    返回:
+        采样得到的动作索引
+    """
     yita = AlgorithmConfig.yita
     with torch.no_grad():
         max_place = probs.argmax(-1, keepdims=True)
@@ -108,9 +124,23 @@ class CCategorical():
         return random_process_simple(probs, eprsn)
 
     def register_rsn(self, rsn_flag):
+        """
+        注册共鸣标志。
+        
+        参数:
+            rsn_flag: 布尔值
+        """
         self.rsn_flag = rsn_flag
 
     def feed_logits(self, logits):
+        """
+        将 logits 转换为 Categorical 分布。
+        
+        参数:
+            logits: 原始 logits 值
+        返回:
+            Categorical 分布对象
+        """
         try:
             return Categorical(logits=logits)
         except:

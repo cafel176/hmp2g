@@ -1,3 +1,12 @@
+"""
+ppo_sampler.py - 轨迹池采样器（hete_league_forward 版本）
+
+负责从轨迹池中采样训练数据，支持：
+1. 多轨迹拼接与批量采样
+2. 优势函数计算（return - value）
+3. 优势归一化
+"""
+
 import torch, math, traceback
 import torch.nn as nn
 import torch.nn.functional as F

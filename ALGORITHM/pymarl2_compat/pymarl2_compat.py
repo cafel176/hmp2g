@@ -1,3 +1,10 @@
+"""
+pymarl2_compat.py - PyMARL2 兼容层
+
+通过调用外部 pymarl2 框架实现多智能体强化学习算法。
+支持通过 Redis 或子进程与 pymarl2 交互。
+"""
+
 import numpy as np
 import copy
 import time
